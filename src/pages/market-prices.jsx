@@ -10,6 +10,7 @@ const MarketPricesPage = () => {
     const [userLocation, setUserLocation] = useState(null);
     const [status, setStatus] = useState('locating'); // locating, loading_data, ready, error
     const [nearbyMarkets, setNearbyMarkets] = useState([]);
+    const [marketMeta, setMarketMeta] = useState({ source: '', fetchedAt: '', reason: '' });
     const [district, setDistrict] = useState('');
     const [state, setState] = useState('');
 
@@ -70,29 +71,31 @@ const MarketPricesPage = () => {
         return () => clearTimeout(timeoutId);
     }, []);
 
-    // 2. Fetch Market Data (Real or Proxy)
+    // 2. Fetch Market Data (real Agmarknet data via backend; no generated fallback)
     const fetchMarketData = async (dist) => {
         try {
             setStatus('loading_data');
 
-            // Call our backend proxy for real market data if available
             const data = await smartFetch('market', { district: dist, crop: selectedCrop });
 
-            if (data && Array.isArray(data) && data.length > 0) {
-                setNearbyMarkets(data);
+            if (data && data.status === 'ok' && Array.isArray(data.prices) && data.prices.length > 0) {
+                setNearbyMarkets(data.prices);
+                setMarketMeta({ source: data.source, fetchedAt: data.fetchedAt, reason: '' });
+                setStatus('ready');
             } else {
-                // FALLBACK: Generate realistic data if API is currently empty for this district
-                const generatedMarkets = [
-                    { id: 1, name: `${dist} Grain Mandi`, distance: '2.4 km', lat: (userLocation?.lat || 0) + 0.01, lng: (userLocation?.lng || 0) + 0.01, price: 2350, trend: 1.5 },
-                    { id: 2, name: `${dist} APMC Yard`, distance: '5.1 km', lat: (userLocation?.lat || 0) - 0.01, lng: (userLocation?.lng || 0) + 0.02, price: 2420, trend: -0.2 },
-                    { id: 3, name: 'Regional Ag-Market', distance: '10.8 km', lat: (userLocation?.lat || 0) + 0.03, lng: (userLocation?.lng || 0) - 0.01, price: 2310, trend: 0.8 },
-                ];
-                setNearbyMarkets(generatedMarkets);
+                setNearbyMarkets([]);
+                setMarketMeta({
+                    source: data?.source || '',
+                    fetchedAt: data?.fetchedAt || '',
+                    reason: data?.reason || 'No response from market data service'
+                });
+                setStatus('unavailable');
             }
-            setStatus('ready');
         } catch (e) {
             console.error("Market data failed", e);
-            setStatus('error');
+            setNearbyMarkets([]);
+            setMarketMeta({ source: '', fetchedAt: '', reason: 'Could not reach the market data service' });
+            setStatus('unavailable');
         }
     };
 
@@ -103,12 +106,10 @@ const MarketPricesPage = () => {
         }
     }, [selectedCrop]);
 
-    // Google Maps Direction
+    // Google Maps search for the mandi (Agmarknet gives no coordinates)
     const openDirections = (market) => {
-        if (userLocation) {
-            const url = `https://www.google.com/maps/dir/?api=1&origin=${userLocation.lat},${userLocation.lng}&destination=${market.lat},${market.lng}&travelmode=driving`;
-            window.open(url, '_blank');
-        }
+        const query = encodeURIComponent(`${market.market}, ${market.district}, ${market.state}`);
+        window.open(`https://www.google.com/maps/search/?api=1&query=${query}`, '_blank');
     };
 
     return (
@@ -151,6 +152,14 @@ const MarketPricesPage = () => {
                 </div>
             )}
 
+            {(status === 'unavailable' || status === 'error') && (
+                <div className="py-20 text-center bg-gray-50 rounded-3xl">
+                    <AlertCircle className="h-12 w-12 text-gray-300 mx-auto mb-4" />
+                    <p className="text-gray-700 font-bold">Live mandi prices are unavailable right now</p>
+                    {marketMeta.reason && <p className="text-gray-500 text-sm mt-2">Reason: {marketMeta.reason}</p>}
+                </div>
+            )}
+
             {status === 'ready' && (
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
                     {/* Best Price Card */}
@@ -158,12 +167,12 @@ const MarketPricesPage = () => {
                         <div className="relative z-10">
                             <p className="text-nature-300 font-bold uppercase tracking-widest text-sm mb-1">Best Market Price</p>
                             <div className="flex items-baseline gap-2 mb-2">
-                                <h2 className="text-6xl font-black">₹{Math.max(...nearbyMarkets.map(m => m.price)).toLocaleString()}</h2>
+                                <h2 className="text-6xl font-black">₹{Math.max(...nearbyMarkets.map(m => m.modalPrice)).toLocaleString()}</h2>
                                 <span className="text-xl opacity-80">/ Quintal</span>
                             </div>
                             <p className="text-green-100 flex items-center gap-2">
                                 <MapPin className="h-4 w-4" />
-                                {nearbyMarkets.reduce((prev, curr) => prev.price > curr.price ? prev : curr).name}
+                                {nearbyMarkets.reduce((prev, curr) => prev.modalPrice > curr.modalPrice ? prev : curr).market}
                             </p>
                         </div>
                         <div className="absolute right-0 bottom-0 p-8 opacity-10">
@@ -176,7 +185,7 @@ const MarketPricesPage = () => {
                         <div className="flex justify-between items-center">
                             <span className="text-gray-500 font-bold">Average</span>
                             <span className="text-xl font-black text-gray-900">
-                                ₹{Math.round(nearbyMarkets.reduce((s, m) => s + m.price, 0) / nearbyMarkets.length).toLocaleString()}
+                                ₹{Math.round(nearbyMarkets.reduce((s, m) => s + m.modalPrice, 0) / nearbyMarkets.length).toLocaleString()}
                             </span>
                         </div>
                         <div className="w-full h-1 bg-gray-100 rounded-full overflow-hidden">
@@ -190,24 +199,24 @@ const MarketPricesPage = () => {
                     {/* List of Markets */}
                     <div className="lg:col-span-3 space-y-4">
                         <h3 className="text-xl font-black text-gray-900 ml-2">Nearby Mandis</h3>
-                        {nearbyMarkets.map((market) => (
-                            <div key={market.id} className="bg-white p-6 rounded-2xl border border-gray-100 hover:shadow-lg transition-all flex flex-col md:flex-row items-center justify-between gap-6 group">
+                        <p className="text-xs text-gray-500 ml-2">
+                            Source: {marketMeta.source} · Last fetched: {marketMeta.fetchedAt ? new Date(marketMeta.fetchedAt).toLocaleString() : '—'}
+                        </p>
+                        {nearbyMarkets.map((market, index) => (
+                            <div key={`${market.market}-${market.variety}-${index}`} className="bg-white p-6 rounded-2xl border border-gray-100 hover:shadow-lg transition-all flex flex-col md:flex-row items-center justify-between gap-6 group">
                                 <div className="flex-1">
                                     <div className="flex items-center gap-3 mb-1">
-                                        <h4 className="text-xl font-black text-gray-900 group-hover:text-nature-700 transition-colors">{market.name}</h4>
-                                        <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${market.trend > 0 ? 'bg-green-100 text-green-700' : 'bg-red-50 text-red-600'}`}>
-                                            {market.trend > 0 ? 'Trending Up' : 'Down'}
-                                        </span>
+                                        <h4 className="text-xl font-black text-gray-900 group-hover:text-nature-700 transition-colors">{market.market}</h4>
                                     </div>
                                     <p className="text-gray-500 font-bold text-sm flex items-center gap-1">
-                                        <MapPin className="h-3 w-3" /> {market.distance} away
+                                        <MapPin className="h-3 w-3" /> {market.district}, {market.state} · {market.variety} · {market.priceDate}
                                     </p>
                                 </div>
 
                                 <div className="text-right">
-                                    <p className="text-2xl font-black text-gray-900">₹{market.price.toLocaleString()}</p>
-                                    <p className={`text-xs font-bold ${market.trend > 0 ? 'text-green-600' : 'text-red-500'}`}>
-                                        {market.trend > 0 ? '+' : ''}{market.trend}% vs yesterday
+                                    <p className="text-2xl font-black text-gray-900">₹{market.modalPrice.toLocaleString()} <span className="text-xs font-bold text-gray-500">{market.unit}</span></p>
+                                    <p className="text-xs font-bold text-gray-500">
+                                        Min ₹{market.minPrice.toLocaleString()} · Max ₹{market.maxPrice.toLocaleString()}
                                     </p>
                                 </div>
 

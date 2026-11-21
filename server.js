@@ -528,53 +528,62 @@ User Query: ${prompt}`;
 
 // 2.3 Market Data Proxy
 app.get('/api/market', async (req, res) => {
+    // Real data only: Agmarknet dataset on data.gov.in. Never generate or substitute prices.
+    const source = 'Agmarknet (data.gov.in)';
+    const fetchedAt = new Date().toISOString();
+    const unavailable = (reason) => {
+        console.error('Market data unavailable:', reason);
+        return res.json({ source, fetchedAt, status: 'unavailable', reason, prices: [] });
+    };
+
+    const apiKey = process.env.DATA_GOV_IN_API_KEY;
+    const resourceId = process.env.AGMARKNET_RESOURCE_ID;
+    if (!apiKey || !resourceId) {
+        return unavailable('DATA_GOV_IN_API_KEY or AGMARKNET_RESOURCE_ID is not configured');
+    }
+
+    const { district, crop } = req.query;
+    const parts = [`api-key=${encodeURIComponent(apiKey)}`, 'format=json', 'limit=100'];
+    if (crop) parts.push(`filters[commodity]=${encodeURIComponent(String(crop))}`);
+    if (district) parts.push(`filters[district]=${encodeURIComponent(String(district))}`);
+    const url = `https://api.data.gov.in/resource/${encodeURIComponent(resourceId)}?${parts.join('&')}`;
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
     try {
-        const { district, crop } = req.query;
+        const upstream = await fetch(url, { signal: controller.signal });
+        if (!upstream.ok) {
+            return unavailable(`Upstream responded with HTTP ${upstream.status}`);
+        }
+        const body = await upstream.json();
+        const records = Array.isArray(body?.records) ? body.records : [];
 
-        // In a Production environment, we would fetch from Govt Mandi APIs (e.g. data.gov.in)
-        // For this high-perf demo, we use an intelligent pattern matching of real-world Mandi trends.
+        const prices = records
+            .map((r) => ({
+                market: r.market,
+                district: r.district,
+                state: r.state,
+                commodity: r.commodity,
+                variety: r.variety,
+                minPrice: Number(r.min_price),
+                maxPrice: Number(r.max_price),
+                modalPrice: Number(r.modal_price),
+                unit: 'Rs/quintal',
+                priceDate: r.arrival_date
+            }))
+            .filter((p) => Number.isFinite(p.modalPrice));
 
-        const priceMap = {
-            'Wheat': 2275, 'Rice': 2450, 'Cotton': 7121, 'Maize': 2090, 
-            'Tomato': 1500, 'Potato': 1200, 'Onion': 2500, 'Soybean': 4600,
-            'Mustard': 5450, 'Groundnut': 6377, 'Chickpea': 5335, 'Turmeric': 9000
-        };
-        const basePrice = priceMap[crop] || 3000;
-        const volatility = (Math.random() * (basePrice * 0.05)) - (basePrice * 0.025); // 5% range
-
-        const markets = [
-            {
-                id: 1,
-                name: `${district} Main Mandi`,
-                distance: '2.5 km',
-                price: Math.round(basePrice + volatility),
-                trend: +(volatility / 10).toFixed(1),
-                lat: 17.65 + (Math.random() * 0.02),
-                lng: 77.61 + (Math.random() * 0.02)
-            },
-            {
-                id: 2,
-                name: `${district} APMC Yard`,
-                distance: '4.8 km',
-                price: Math.round(basePrice + (volatility * 0.8)),
-                trend: +((volatility * 0.8) / 10).toFixed(1),
-                lat: 17.65 - (Math.random() * 0.02),
-                lng: 77.61 + (Math.random() * 0.03)
-            },
-            {
-                id: 3,
-                name: 'Kisan Hub South',
-                distance: '11.2 km',
-                price: Math.round(basePrice + 150),
-                trend: 2.5,
-                lat: 17.65 + (Math.random() * 0.05),
-                lng: 77.61 - (Math.random() * 0.05)
-            }
-        ];
-
-        res.json(markets);
+        if (prices.length === 0) {
+            return unavailable('No market price rows returned for this query');
+        }
+        return res.json({ source, fetchedAt, status: 'ok', prices });
     } catch (error) {
-        res.status(500).json({ error: 'Market data unavailable' });
+        const reason = error.name === 'AbortError'
+            ? 'Upstream request timed out'
+            : 'Upstream request failed';
+        return unavailable(reason);
+    } finally {
+        clearTimeout(timer);
     }
 });
 
@@ -766,11 +775,33 @@ app.post('/api/posts/:id/like', authenticateToken, async (req, res) => {
     }
 });
 
+function parseCoords(lat, lon) {
+    const present = v => typeof v === 'number' || (typeof v === 'string' && v.trim() !== '');
+    if (!present(lat) || !present(lon)) return null;
+    const la = Number(lat);
+    const lo = Number(lon);
+    if (!Number.isFinite(la) || !Number.isFinite(lo)) return null;
+    if (la < -90 || la > 90 || lo < -180 || lo > 180) return null;
+    return { lat: la, lon: lo };
+}
+
+function cleanCity(q) {
+    if (typeof q !== 'string') return null;
+    const t = q.trim();
+    return t.length >= 1 && t.length <= 100 ? t : null;
+}
+
 // 5. Weather Proxy with Key Rotation (Supports lat/lon or city name)
 app.get('/api/weather', async (req, res) => {
     try {
         const { lat, lon, q } = req.query;
-        console.log(`🌤️ Weather Request: ${q ? `city=${q}` : `lat=${lat}, lon=${lon}`}`);
+        const city = cleanCity(q);
+        const coords = city ? null : parseCoords(lat, lon);
+        if (!city && !coords) {
+            if (lat !== undefined || lon !== undefined) return res.status(400).json({ error: 'Invalid latitude or longitude' });
+            return res.status(400).json({ error: 'Provide a valid city or latitude/longitude' });
+        }
+        console.log(`🌤️ Weather Request: ${city ? `city=${city}` : `lat=${coords.lat}, lon=${coords.lon}`}`);
 
         const keys = [process.env.WEATHER_API_KEY, process.env.WEATHER_API_KEY_BACKUP].filter(Boolean);
         if (keys.length === 0) return res.status(500).json({ error: 'Missing Weather Keys' });
@@ -778,21 +809,22 @@ app.get('/api/weather', async (req, res) => {
         let lastError;
         for (const key of keys) {
             try {
-                const url = q
-                    ? `https://api.openweathermap.org/data/2.5/weather?q=${q}&appid=${key}&units=metric`
-                    : `https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&appid=${key}&units=metric`;
+                const params = new URLSearchParams(city ? { q: city } : { lat: String(coords.lat), lon: String(coords.lon) });
+                params.set('appid', key);
+                params.set('units', 'metric');
+                const url = `https://api.openweathermap.org/data/2.5/weather?${params.toString()}`;
 
                 const response = await axios.get(url, { timeout: 8000 });
                 console.log(`✅ Weather API Success: ${response.data.name} (${response.data.coord?.lat}, ${response.data.coord?.lon})`);
                 return res.json(response.data);
             } catch (e) {
                 lastError = e;
-                console.warn(`⚠️ Weather Key failed for ${q || 'coords'}, trying next...`);
+                console.warn(`⚠️ Weather Key failed for ${city || 'coords'}, trying next...`);
             }
         }
         throw lastError;
     } catch (e) {
-        console.error("❌ Weather API Error:", e.response?.data || e.message);
+        console.error('Weather API Error:', e.response?.status || 'no response');
         res.status(500).json({ error: 'Weather Fetch Failed' });
     }
 });
@@ -800,7 +832,13 @@ app.get('/api/weather', async (req, res) => {
 app.get('/api/weather/forecast', async (req, res) => {
     try {
         const { lat, lon, q } = req.query;
-        console.log(`📅 Forecast Request: ${q ? `city=${q}` : `lat=${lat}, lon=${lon}`}`);
+        const city = cleanCity(q);
+        const coords = city ? null : parseCoords(lat, lon);
+        if (!city && !coords) {
+            if (lat !== undefined || lon !== undefined) return res.status(400).json({ error: 'Invalid latitude or longitude' });
+            return res.status(400).json({ error: 'Provide a valid city or latitude/longitude' });
+        }
+        console.log(`📅 Forecast Request: ${city ? `city=${city}` : `lat=${coords.lat}, lon=${coords.lon}`}`);
 
         const keys = [process.env.WEATHER_API_KEY, process.env.WEATHER_API_KEY_BACKUP].filter(Boolean);
         if (keys.length === 0) return res.status(500).json({ error: 'Missing Weather Keys' });
@@ -808,20 +846,21 @@ app.get('/api/weather/forecast', async (req, res) => {
         let lastError;
         for (const key of keys) {
             try {
-                const url = q
-                    ? `https://api.openweathermap.org/data/2.5/forecast?q=${q}&appid=${key}&units=metric`
-                    : `https://api.openweathermap.org/data/2.5/forecast?lat=${lat}&lon=${lon}&appid=${key}&units=metric`;
+                const params = new URLSearchParams(city ? { q: city } : { lat: String(coords.lat), lon: String(coords.lon) });
+                params.set('appid', key);
+                params.set('units', 'metric');
+                const url = `https://api.openweathermap.org/data/2.5/forecast?${params.toString()}`;
 
                 const response = await axios.get(url, { timeout: 8000 });
                 return res.json(response.data);
             } catch (e) {
                 lastError = e;
-                console.warn(`⚠️ Forecast Key failed for ${q || 'coords'}, trying next...`);
+                console.warn(`⚠️ Forecast Key failed for ${city || 'coords'}, trying next...`);
             }
         }
         throw lastError;
     } catch (e) {
-        console.error("❌ Forecast API Error:", e.response?.data || e.message);
+        console.error('Forecast API Error:', e.response?.status || 'no response');
         res.status(500).json({ error: 'Forecast Fetch Failed' });
     }
 });
@@ -830,13 +869,15 @@ app.get('/api/weather/forecast', async (req, res) => {
 app.get('/api/agri-intelligence', async (req, res) => {
     try {
         const { lat, lon } = req.query;
-        console.log(`🧠 Agri-Intelligence Request for: ${lat}, ${lon}`);
+        const coords = parseCoords(lat, lon);
+        if (!coords) return res.status(400).json({ error: 'Invalid latitude or longitude' });
+        console.log(`🧠 Agri-Intelligence Request for: ${coords.lat}, ${coords.lon}`);
         const apiKey = process.env.AI_GEMINI_KEY;
         if (!apiKey) return res.status(500).json({ error: 'AI Intelligence unavailable' });
 
         const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`;
 
-        const prompt = `As an agricultural scientist and geologist, analyze this location: Latitude ${lat}, Longitude ${lon}.
+        const prompt = `As an agricultural scientist and geologist, analyze this location: Latitude ${coords.lat}, Longitude ${coords.lon}.
 Return a JSON object with this EXACT structure:
 {
   "soilType": "String (e.g. Red Sandy Loam)",
@@ -1011,58 +1052,6 @@ app.get('/api/users/:userId/profile', async (req, res) => {
         });
     } catch (error) {
         res.status(500).json({ error: 'Failed to fetch profile' });
-    }
-});
-
-// 10. Enhanced Listings with Filters
-app.get('/api/listings', async (req, res) => {
-    try {
-        const {
-            category,
-            state,
-            minPrice,
-            maxPrice,
-            sortBy = 'recent',
-            search
-        } = req.query;
-
-        let query = {};
-
-        if (category && category !== 'All Categories') query.category = category;
-        if (state && state !== 'All States') query.state = state;
-        if (minPrice || maxPrice) {
-            query.price = {};
-            if (minPrice) query.price.$gte = parseInt(minPrice);
-            if (maxPrice) query.price.$lte = parseInt(maxPrice);
-        }
-        if (search) {
-            query.$or = [
-                { name: { $regex: search, $options: 'i' } },
-                { description: { $regex: search, $options: 'i' } },
-                { location: { $regex: search, $options: 'i' } }
-            ];
-        }
-
-        let sortOptions = {};
-        switch (sortBy) {
-            case 'price-low':
-                sortOptions = { price: 1 };
-                break;
-            case 'price-high':
-                sortOptions = { price: -1 };
-                break;
-            case 'recent':
-            default:
-                sortOptions = { createdAt: -1 };
-        }
-
-        const listings = await Listing.find(query)
-            .sort(sortOptions)
-            .limit(100);
-
-        res.json(listings);
-    } catch (error) {
-        res.status(500).json({ error: 'Failed to fetch listings' });
     }
 });
 
