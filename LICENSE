@@ -1,0 +1,54 @@
+PROPRIETARY LICENSE — ALL RIGHTS RESERVED
+
+Copyright (c) 2026 AgriQion. All Rights Reserved.
+
+1. OWNERSHIP OF INTELLECTUAL PROPERTY
+This repository, including but not limited to all source code, object code,
+algorithms, APIs, database schemas, UI/UX designs, graphics, workflows,
+documentation, configurations, and trade secrets (collectively, the "Software"),
+is the sole and exclusive intellectual property of AgriQion ("Owner").
+
+2. NO LICENSE GRANTED
+Nothing in this repository grants, by implication, estoppel, or otherwise, any
+license, right, title, or interest in or to the Software or any intellectual
+property rights of AgriQion. Visibility of this repository (whether public or
+private) does NOT constitute permission to use, copy, or distribute the Software.
+
+3. STRICT PROHIBITIONS
+Without the prior express written authorization of AgriQion, you are strictly
+prohibited from:
+  (a) Copying, reproducing, duplicating, mirroring, or cloning the Software (in
+      whole or in part) for any commercial, non-commercial, academic, or
+      personal use;
+  (b) Modifying, adapting, translating, or creating derivative works based upon
+      the Software;
+  (c) Distributing, publishing, sublicensing, leasing, renting, lending,
+      selling, or otherwise transferring the Software or any portion thereof;
+  (d) Deploying, hosting, or operating the Software or any part of it as a
+      service, website, mobile application, or internal tool;
+  (e) Reverse engineering, decompiling, disassembling, scraping, or attempting
+      to extract proprietary business logic or trade secrets from the Software;
+  (f) Using the Software, its code, or its documentation as training data,
+      evaluation data, or input for any machine learning or artificial
+      intelligence model, system, or dataset;
+  (g) Removing, altering, or obscuring any copyright, trademark, or proprietary
+      notices contained in the Software.
+
+4. TRADEMARKS
+"AgriQion", "FarmConnect", and all associated names, logos, and product marks
+are trademarks and proprietary brand assets of AgriQion. No right or license to
+use any trademark is granted under this License.
+
+5. ENFORCEMENT & REMEDIES
+Unauthorized use, copying, or distribution of the Software constitutes copyright
+infringement, misappropriation of trade secrets, and a violation of applicable
+intellectual property laws. AgriQion reserves the right to pursue all available
+legal and equitable remedies, including DMCA takedown notices, injunctive
+relief, and monetary damages.
+
+6. DISCLAIMER
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED. IN NO EVENT SHALL AGRIQION BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER
+LIABILITY ARISING FROM UNAUTHORIZED ACCESS TO OR USE OF THE SOFTWARE.
+
+For licensing inquiries or written authorization requests, contact AgriQion. 
