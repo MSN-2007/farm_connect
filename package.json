@@ -4,13 +4,13 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "node ./node_modules/vite/bin/vite.js",
     "server": "node server.js",
-    "dev:full": "concurrently \"npm run server\" \"npm run dev\"",
-    "build": "npx vite build",
-    "vercel-build": "npx vite build",
-    "lint": "eslint .",
-    "preview": "vite preview"
+    "dev:full": "node ./node_modules/concurrently/dist/bin/concurrently.js \"npm run server\" \"npm run dev\"",
+    "build": "node ./node_modules/vite/bin/vite.js build",
+    "vercel-build": "node ./node_modules/vite/bin/vite.js build",
+    "lint": "node ./node_modules/eslint/bin/eslint.js .",
+    "preview": "node ./node_modules/vite/bin/vite.js preview"
   },
   "dependencies": {
     "@tailwindcss/postcss": "^4.1.18",
