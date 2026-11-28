@@ -488,7 +488,7 @@ const AnalyticsPage = () => {
                                             <Sparkles className="h-6 w-6 text-nature-600" />
                                             <div>
                                                 <h3 className="font-bold text-gray-900">{reportAnalysis.reportType} Report Analysis Complete</h3>
-                                                <p className="text-sm text-gray-600">AI-powered recommendations based on your soil composition</p>
+                                                <p className="text-sm text-gray-600">Crop recommendations based on your soil test</p>
                                             </div>
                                         </div>
                                         <button

@@ -282,7 +282,7 @@ const HomePage = () => {
                         </div>
                     </div>
                     <p className="text-white/90 text-lg max-w-2xl mb-6">
-                        Empowering farmers with AI-driven insights, market intelligence, and community support.
+                        Crop prices, local weather, farm tools, and direct buying & selling in one place.
                         Grow smarter, sell better, earn more.
                     </p>
 
@@ -354,9 +354,9 @@ const HomePage = () => {
 
             {/* Call to Action */}
             <div className="bg-gradient-to-r from-nature-600 to-green-600 rounded-2xl p-8 text-center shadow-lg">
-                <h3 className="text-2xl font-bold text-white mb-3">Ready to Transform Your Farming?</h3>
+                <h3 className="text-2xl font-bold text-white mb-3">Get Started with FarmConnect</h3>
                 <p className="text-green-50 mb-6 max-w-2xl mx-auto">
-                    Join thousands of farmers who are already using FarmConnect to increase their yields and profits
+                    Sell your harvest directly, track local weather, and manage your farm in one place
                 </p>
                 <div className="flex gap-4 justify-center flex-wrap">
                     <button

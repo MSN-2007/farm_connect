@@ -6,20 +6,22 @@ import { AuthProvider } from './context/auth-context';
 import { NotificationProvider } from './context/notification-context';
 import './lib/firebase'; // 🕵️ Initialize Firebase Analytics
 
-// Register Service Worker for PWA
+// Register Service Worker only in production; unregister stale SWs in development
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js')
-      .then(registration => {
-        // ✅ FIX #2: Only log in development
-        if (import.meta.env.DEV) {
-          console.log('✅ Service Worker registered:', registration.scope);
-        }
-      })
-      .catch(error => {
+  if (import.meta.env.PROD) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/sw.js').catch(error => {
         console.error('❌ Service Worker registration failed:', error);
       });
-  });
+    });
+  } else {
+    navigator.serviceWorker.getRegistrations().then(regs => {
+      regs.forEach(reg => reg.unregister());
+    });
+    if ('caches' in window) {
+      caches.keys().then(keys => keys.forEach(k => caches.delete(k)));
+    }
+  }
 }
 
 createRoot(document.getElementById('root')).render(

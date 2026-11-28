@@ -1,13 +1,12 @@
-const CACHE_NAME = 'farmconnect-v1';
-const API_CACHE = 'farmconnect-api-v1';
+const CACHE_NAME = 'farmconnect-v2';
+const API_CACHE = 'farmconnect-api-v2';
 
 // Assets to cache on install
 const STATIC_ASSETS = [
     '/',
     '/index.html',
     '/manifest.json',
-    '/icon-192.png',
-    '/icon-512.png'
+    '/vite.svg'
 ];
 
 // Install service worker and cache static assets
@@ -39,8 +38,16 @@ self.addEventListener('fetch', (event) => {
     const { request } = event;
     const url = new URL(request.url);
 
-    // Skip non-GET requests
+    // Skip non-GET requests, cross-origin requests, and Vite dev/module paths
     if (request.method !== 'GET') return;
+    if (url.origin !== self.location.origin) return;
+    if (
+        url.pathname.startsWith('/src/') ||
+        url.pathname.startsWith('/@') ||
+        url.pathname.startsWith('/node_modules/')
+    ) {
+        return;
+    }
 
     // API requests - Network first, cache as fallback
     if (url.pathname.startsWith('/api/')) {

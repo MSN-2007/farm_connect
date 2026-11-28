@@ -51,7 +51,7 @@ const WeatherWidget = () => {
     if (loading) return (
         <div className="bg-orange-50 p-6 rounded-2xl flex flex-col items-center justify-center h-48 border border-orange-100">
             <Loader className="h-8 w-8 text-orange-400 animate-spin mb-2" />
-            <p className="text-orange-400 text-sm font-medium">Syncing Atmosphere...</p>
+            <p className="text-orange-400 text-sm font-medium">Loading weather...</p>
         </div>
     );
 

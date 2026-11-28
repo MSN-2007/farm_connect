@@ -13,9 +13,9 @@ const AIAssistantPage = () => {
         {
             id: 1,
             type: 'ai',
-            text: 'Namaste! I am Kisan AI Pro, your Advanced Agricultural Agronomist. I am currently connected to multiple state-of-the-art AI models with automatic failover support. \n\nHow can I empower your farm today?',
+            text: 'Namaste! Ask me anything about crops, soil, fertilizers, pests, plant diseases, irrigation, or livestock.',
             timestamp: new Date(),
-            sender: 'Kisan AI Pro'
+            sender: 'Farm Assistant'
         }
     ]);
     const [inputText, setInputText] = useState('');
@@ -46,7 +46,7 @@ const AIAssistantPage = () => {
         },
         prices: {
             keywords: ['mandi price', 'market rate', 'market price', 'rate of', 'cost of', 'wheat price', 'cotton price', 'rice rate', 'mandi bhav'],
-            response: "Mandi prices vary daily. For the most accurate live rates in your local market, please consult our 'Smart Market Finder' page which tracks data from state mandis."
+            response: "Mandi prices vary daily. Check the Market Prices page for current rates from state mandis."
         },
         seeds: {
             keywords: ['seed', 'variety', 'sow', 'wheat variety', 'best seed', 'hybrid', 'bt cotton', 'certified seeds'],
@@ -62,29 +62,31 @@ const AIAssistantPage = () => {
         }
     };
 
-    const smartResponse = async (query) => {
+    const smartResponse = async (query, currentMessages = []) => {
         const lower = query.toLowerCase();
 
-        // 1. First, attempt to get response from the Real AI Gateway
+        // 1. First, attempt to get response from the backend assistant
         try {
-            const liveResponse = await getAIResponse(query);
+            const liveResponse = await getAIResponse(query, { history: currentMessages });
             if (liveResponse && liveResponse.text) {
-                return liveResponse.text;
+                return { text: liveResponse.text, sender: 'Farm Assistant' };
             }
         } catch (e) {
-            console.warn("AI Gateway fallback triggered");
+            console.warn("Assistant fallback triggered");
         }
 
         // 2. Fallback to Local Knowledge Base ONLY if API is offline
-        console.log("🛠️ [DEBUG] Fallback logic triggered for category search");
         for (const category in KNOWLEDGE_BASE) {
             if (KNOWLEDGE_BASE[category].keywords.some(k => lower.includes(k))) {
-                return KNOWLEDGE_BASE[category].response;
+                return { text: KNOWLEDGE_BASE[category].response, sender: 'Offline Farm Guide' };
             }
         }
 
         // 3. Last Resort: Helpful Fallback
-        return "I'm having trouble connecting to my primary agricultural database. However, I can still help with Weather, Mandi Prices, and Pest Control. Could you please rephrase your farming question more specifically?";
+        return {
+            text: "Unable to connect right now. You can still ask basic questions about fertilizers, pest control, irrigation, seeds, organic farming, or livestock.",
+            sender: 'Offline Farm Guide'
+        };
     };
 
     const scrollToBottom = () => {
@@ -109,15 +111,17 @@ const AIAssistantPage = () => {
         setIsProcessing(true);
 
         try {
-            // Get AI Response (now real async)
-            const responseText = await smartResponse(userMsg.text);
+            // Get AI Response (live Gemini with conversation context)
+            const aiReply = await smartResponse(userMsg.text, messages);
+            const responseText = typeof aiReply === 'string' ? aiReply : aiReply?.text;
+            const senderLabel = typeof aiReply === 'object' && aiReply?.sender ? aiReply.sender : 'Farm Assistant';
 
             const aiMsg = {
                 id: Date.now() + 1,
                 type: 'ai',
                 text: responseText || "I'm experiencing a temporary connectivity issue with my core knowledge base. Please try again in a moment.",
                 timestamp: new Date(),
-                sender: 'Kisan AI Pro'
+                sender: senderLabel
             };
             setMessages(prev => [...prev, aiMsg]);
 
@@ -193,13 +197,13 @@ const AIAssistantPage = () => {
                     <div className="space-y-4">
                         <div className="inline-flex items-center gap-2 px-4 py-2 bg-white/10 backdrop-blur-md rounded-full border border-white/10">
                             <Zap className="h-4 w-4 text-amber-400" />
-                            <span className="text-xs font-black uppercase tracking-widest text-white/80">Hyper-Accurate Kisan AI</span>
+                            <span className="text-xs font-black uppercase tracking-widest text-white/80">AgriQion Farm Desk</span>
                         </div>
                         <h1 className="text-5xl font-black tracking-tight leading-none text-white">
-                            Your Personal <br /><span className="text-nature-400">AI Agronomist</span>
+                            Farm <span className="text-nature-400">Assistant</span>
                         </h1>
                         <p className="text-nature-100 font-bold max-w-md text-lg opacity-80">
-                            Providing scientific, data-driven answers to all your farming challenges in seconds.
+                            Practical, easy-to-follow answers for crops, pests, soil, irrigation, and livestock.
                         </p>
                     </div>
 
@@ -209,8 +213,8 @@ const AIAssistantPage = () => {
                                 <Shield className="h-6 w-6 text-black" />
                             </div>
                             <div>
-                                <p className="text-xs font-black text-nature-400 uppercase">System Status</p>
-                                <p className="font-bold text-white">Precision Mode: High</p>
+                                <p className="text-xs font-black text-nature-400 uppercase">Scope</p>
+                                <p className="font-bold text-white">Agriculture & Farming Only</p>
                             </div>
                         </div>
                         <div className="bg-white/5 backdrop-blur-sm p-4 rounded-3xl border border-white/10 flex items-center gap-4">
@@ -218,8 +222,8 @@ const AIAssistantPage = () => {
                                 <Languages className="h-6 w-6 text-white" />
                             </div>
                             <div>
-                                <p className="text-xs font-black text-blue-400 uppercase">Support</p>
-                                <p className="font-bold text-white">English / Hindi / Punjabi</p>
+                                <p className="text-xs font-black text-blue-400 uppercase">Languages</p>
+                                <p className="font-bold text-white">English / Hindi / Regional</p>
                             </div>
                         </div>
                     </div>
@@ -233,21 +237,26 @@ const AIAssistantPage = () => {
                         <h2 className="text-sm font-black text-gray-400 uppercase tracking-widest mb-6">Expertise Areas</h2>
                         <div className="space-y-3">
                             {[
-                                { name: 'Soil & Nutrition', icon: Sprout, color: 'text-green-600', bg: 'bg-green-50' },
-                                { name: 'Mandi Intelligence', icon: TrendingUp, color: 'text-amber-600', bg: 'bg-amber-50' },
-                                { name: 'Weather Logistics', icon: Cloud, color: 'text-blue-600', bg: 'bg-blue-50' },
-                                { name: 'Disease Specialist', icon: AlertTriangle, color: 'text-red-600', bg: 'bg-red-50' },
-                                { name: 'Water Management', icon: Droplets, color: 'text-blue-500', bg: 'bg-blue-50' },
-                                { name: 'Livestock Care', icon: Footprints, color: 'text-orange-600', bg: 'bg-orange-50' },
-                                { name: 'Organic Protocol', icon: Leaf, color: 'text-emerald-600', bg: 'bg-emerald-50' },
-                                { name: 'Storage Safety', icon: Database, color: 'text-gray-600', bg: 'bg-gray-100' }
+                                { name: 'Soil & Nutrition', prompt: 'How do I test soil health and choose the right NPK fertilizer dose?', icon: Sprout, color: 'text-green-600', bg: 'bg-green-50' },
+                                { name: 'Mandi Intelligence', prompt: 'How should I time my wheat harvest sale for better mandi prices?', icon: TrendingUp, color: 'text-amber-600', bg: 'bg-amber-50' },
+                                { name: 'Weather Logistics', prompt: 'What precautions should farmers take before heavy rain?', icon: Cloud, color: 'text-blue-600', bg: 'bg-blue-50' },
+                                { name: 'Disease Specialist', prompt: 'How do I identify and treat yellow rust in wheat?', icon: AlertTriangle, color: 'text-red-600', bg: 'bg-red-50' },
+                                { name: 'Water Management', prompt: 'What is the best drip irrigation schedule for vegetable crops?', icon: Droplets, color: 'text-blue-500', bg: 'bg-blue-50' },
+                                { name: 'Livestock Care', prompt: 'How can I improve daily milk yield in dairy cattle naturally?', icon: Footprints, color: 'text-orange-600', bg: 'bg-orange-50' },
+                                { name: 'Organic Protocol', prompt: 'How do I prepare Jeevamrut for organic farming?', icon: Leaf, color: 'text-emerald-600', bg: 'bg-emerald-50' },
+                                { name: 'Storage Safety', prompt: 'How should I store harvested grains to prevent moisture and pests?', icon: Database, color: 'text-gray-600', bg: 'bg-gray-100' }
                             ].map((area, i) => (
-                                <div key={i} className="flex items-center gap-4 p-4 hover:bg-gray-50 rounded-3xl transition-all cursor-pointer group">
+                                <button
+                                    type="button"
+                                    key={i}
+                                    onClick={() => handleSend(area.prompt)}
+                                    className="w-full text-left flex items-center gap-4 p-4 hover:bg-gray-50 rounded-3xl transition-all cursor-pointer group"
+                                >
                                     <div className={cn("p-3 rounded-2xl group-hover:scale-110 transition-transform flex-shrink-0", area.bg)}>
                                         <area.icon className={cn("h-5 w-5", area.color)} />
                                     </div>
                                     <span className="font-black text-gray-700 text-sm">{area.name}</span>
-                                </div>
+                                </button>
                             ))}
                         </div>
                     </div>

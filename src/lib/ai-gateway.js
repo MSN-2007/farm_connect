@@ -1,21 +1,18 @@
 /**
  * 🤖 Advanced AI Gateway for FarmConnect
- * Handles multi-model fallbacks and multi-key rotation for AI responses.
+ * Routes AI prompts through the secure backend proxy with multi-model Gemini fallback.
  */
 import { smartFetch } from './api-config';
 
 export const getAIResponse = async (query, userContext = {}) => {
-    console.log("AI Gateway: Querying Secure Backend Proxy...");
-
     try {
-        // Use smartFetch which now routes to localhost:3001/api/ai/generate
-        const responseData = await smartFetch('ai', { prompt: query });
+        const history = Array.isArray(userContext.history) ? userContext.history.slice(-6) : [];
+        const responseData = await smartFetch('ai', { prompt: query, history });
 
-        if (responseData && responseData.candidates && responseData.candidates[0].content) {
-            const aiText = responseData.candidates[0].content.parts[0].text;
+        if (responseData && responseData.candidates && responseData.candidates[0]?.content?.parts?.[0]?.text) {
             return {
-                provider: 'Gemini 1.5 Flash (Secure)',
-                text: aiText
+                provider: 'AgriQion Assistant',
+                text: responseData.candidates[0].content.parts[0].text
             };
         }
 

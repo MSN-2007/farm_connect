@@ -1,42 +1,35 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Camera, Upload, AlertCircle, History, Download, X, Loader } from 'lucide-react';
+import { Camera, Upload, AlertCircle, History, Download, X, Loader, Sparkles } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { smartFetch } from '../lib/api-config';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
-
 const AILensPage = () => {
     const [activeTab, setActiveTab] = useState('scan');
-    const [aiModelLoaded, setAiModelLoaded] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
+    const [errorMsg, setErrorMsg] = useState('');
     const [uploadedImage, setUploadedImage] = useState(null);
     const [analysisResult, setAnalysisResult] = useState(null);
-    const [scanHistory, setScanHistory] = useState([]);
+    const [scanHistory, setScanHistory] = useState(() => {
+        try {
+            return JSON.parse(localStorage.getItem('farmconnect_ai_lens_history') || '[]');
+        } catch {
+            return [];
+        }
+    });
     const fileInputRef = useRef(null);
     const cameraInputRef = useRef(null);
-    const [offlineDataManager, setOfflineDataManager] = useState(null);
 
     useEffect(() => {
-        const initDB = async () => {
-            const manager = (await import('../lib/offline-data-manager')).default;
-            setOfflineDataManager(manager);
-            const isCached = await manager.checkAiModel('plant_vision');
-            if (isCached) setAiModelLoaded(true);
-        };
-        initDB();
-    }, []);
-
-    const handleLoadModel = async () => {
-        setIsLoading(true);
-        // Simulate AI model loading
-        setTimeout(async () => {
-            if (offlineDataManager) {
-                await offlineDataManager.saveAiModel('plant_vision', { modelName: 'PlantVision-v1' });
-            }
-            setAiModelLoaded(true);
-            setIsLoading(false);
-        }, 2000);
-    };
+        try {
+            localStorage.setItem('farmconnect_ai_lens_history', JSON.stringify(scanHistory.slice(0, 8)));
+        } catch {
+            // Quota fallback: store metadata without large base64 images
+            try {
+                const lite = scanHistory.slice(0, 8).map(({ imageData, ...rest }) => rest);
+                localStorage.setItem('farmconnect_ai_lens_history', JSON.stringify(lite));
+            } catch {}
+        }
+    }, [scanHistory]);
 
     const handleFileUpload = (event) => {
         const file = event.target.files[0];
@@ -64,37 +57,49 @@ const AILensPage = () => {
 
     const analyzeImage = async (imageData, fileName) => {
         setIsLoading(true);
+        setErrorMsg('');
+        setAnalysisResult(null);
 
         try {
-            // Remove data:image/jpeg;base64, prefix if present for API
-            const base64Data = imageData.split(',')[1];
+            const mimeMatch = imageData.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,/);
+            const mimeType = mimeMatch ? mimeMatch[1] : 'image/jpeg';
+            const base64Data = imageData.includes(',') ? imageData.split(',')[1] : imageData;
 
-            const analysis = await smartFetch('analyze-image', { imageBase64: base64Data });
+            const analysis = await smartFetch('analyze-image', { imageBase64: base64Data, mimeType });
 
-            if (analysis.error) throw new Error(analysis.error);
+            if (!analysis || analysis.error) {
+                throw new Error(analysis?.error || 'Could not analyze this photo right now. Please try again.');
+            }
 
-            // Transform API response to match UI structure if needed, 
-            // but the server instructions asked for matching JSON.
-            // We'll wrap it in our internal result structure.
+            if (String(analysis['Crop Name'] || '').toLowerCase() === 'invalid') {
+                setErrorMsg('This image does not appear to be a plant or crop. Please upload a clear photo of a leaf, stem, or crop.');
+                return;
+            }
 
-            // The prompt asks for specific fields, let's map them to be safe
-            // Expected from API: { crop_name, disease_name, confidence, treatment, prevention }
-            // Mapped to UI: detections array
+            const disease = analysis['Disease/Pest'] || 'None';
+            const isHealthy = String(disease).toLowerCase() === 'none';
+            const treatmentArr = Array.isArray(analysis['Treatment'])
+                ? analysis['Treatment'].filter(Boolean)
+                : (analysis['Treatment'] ? [String(analysis['Treatment'])] : ['Maintain regular crop monitoring.']);
+            const preventionArr = Array.isArray(analysis['Prevention'])
+                ? analysis['Prevention'].filter(Boolean)
+                : (analysis['Prevention'] ? [String(analysis['Prevention'])] : ['Follow balanced fertilization and field hygiene.']);
 
             const detections = [{
-                type: analysis['Disease/Pest'] ? (analysis['Disease/Pest'] === 'None' ? 'Crop' : 'Disease') : 'Crop',
-                name: analysis['Disease/Pest'] === 'None' ? analysis['Crop Name'] : analysis['Disease/Pest'],
-                confidence: parseInt(analysis['Confidence Level']) || 85,
-                severity: 'Moderate', // API might not give this, default to moderate
-                description: `Identified as ${analysis['Crop Name']}. ${analysis['Disease/Pest'] !== 'None' ? `Affected by ${analysis['Disease/Pest']}.` : 'Plant appears healthy.'}`,
-                treatment: Array.isArray(analysis['Treatment']) ? analysis['Treatment'] : [analysis['Treatment']],
-                prevention: Array.isArray(analysis['Prevention']) ? analysis['Prevention'] : [analysis['Prevention']]
+                type: isHealthy ? 'Crop' : 'Disease',
+                name: isHealthy ? (analysis['Crop Name'] || 'Healthy Plant') : disease,
+                confidence: parseInt(analysis['Confidence Level'], 10) || 85,
+                severity: analysis['Severity'] || (isHealthy ? 'Low' : 'Moderate'),
+                description: `Identified as ${analysis['Crop Name'] || 'Plant'}. ${!isHealthy ? `Detected: ${disease}.` : 'Plant appears healthy.'}`,
+                treatment: treatmentArr,
+                prevention: preventionArr
             }];
 
             const result = {
                 id: Date.now(),
                 fileName,
                 imageData,
+                model: 'AgriQion Lens',
                 timestamp: new Date().toLocaleString(),
                 detections
             };
@@ -104,7 +109,7 @@ const AILensPage = () => {
 
         } catch (error) {
             console.error(error);
-            alert('Failed to analyze image. Please try again.');
+            setErrorMsg(error.message || 'Failed to analyze image. Please try again.');
         } finally {
             setIsLoading(false);
         }
@@ -113,14 +118,15 @@ const AILensPage = () => {
     const clearAnalysis = () => {
         setUploadedImage(null);
         setAnalysisResult(null);
+        setErrorMsg('');
     };
 
     return (
         <div className="max-w-5xl mx-auto py-6">
             {/* Header */}
             <div className="mb-6">
-                <h1 className="text-3xl font-bold text-nature-900 mb-2">AI Lens</h1>
-                <p className="text-gray-600">Scan plants to detect diseases and pests offline</p>
+                <h1 className="text-3xl font-bold text-nature-900 mb-2">Plant Scanner</h1>
+                <p className="text-gray-600">Take or upload a plant photo to identify crops, diseases, pests, and treatments</p>
             </div>
 
             {/* Tabs */}
@@ -156,34 +162,33 @@ const AILensPage = () => {
             {activeTab === 'scan' && (
                 <div className="space-y-6">
                     {/* AI Status */}
-                    <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
-                        <div className="flex items-center gap-2 mb-4">
-                            <AlertCircle className="h-5 w-5 text-gray-600" />
-                            <h2 className="text-lg font-bold text-gray-900">Offline AI Status</h2>
-                        </div>
-
-                        {!aiModelLoaded ? (
-                            <button
-                                onClick={handleLoadModel}
-                                disabled={isLoading}
-                                className="px-6 py-2.5 bg-nature-700 text-white rounded-lg font-medium hover:bg-nature-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
-                            >
-                                {isLoading ? (
-                                    <>
-                                        <Loader className="h-4 w-4 animate-spin" />
-                                        Loading AI Model...
-                                    </>
-                                ) : (
-                                    'Load AI Model'
-                                )}
-                            </button>
-                        ) : (
-                            <div className="flex items-center gap-2 text-green-700">
-                                <div className="h-2 w-2 bg-green-500 rounded-full animate-pulse" />
-                                <span className="font-medium">AI Model Ready</span>
+                    <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5 flex items-center justify-between">
+                        <div className="flex items-center gap-3">
+                            <div className="p-2.5 bg-green-50 rounded-xl">
+                                <Sparkles className="h-5 w-5 text-green-600" />
                             </div>
-                        )}
+                            <div>
+                                <h2 className="text-base font-bold text-gray-900">Plant Scanner Ready</h2>
+                                <p className="text-xs text-gray-500">Upload a clear JPG, PNG, or WebP photo (max 5MB) of the affected leaf or crop</p>
+                            </div>
+                        </div>
+                        <div className="flex items-center gap-2 text-green-700 text-xs font-bold bg-green-50 px-3 py-1.5 rounded-full">
+                            <div className="h-2 w-2 bg-green-500 rounded-full animate-pulse" />
+                            Online
+                        </div>
                     </div>
+
+                    {errorMsg && (
+                        <div className="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-4 text-sm font-medium flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-2.5">
+                                <AlertCircle className="h-5 w-5 text-amber-600 shrink-0" />
+                                <span>{errorMsg}</span>
+                            </div>
+                            <button onClick={() => setErrorMsg('')} className="p-1 hover:bg-amber-100 rounded">
+                                <X className="h-4 w-4" />
+                            </button>
+                        </div>
+                    )}
 
                     {/* Capture or Upload */}
                     <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
@@ -194,7 +199,7 @@ const AILensPage = () => {
                             {/* Open Camera */}
                             <button
                                 onClick={() => cameraInputRef.current?.click()}
-                                disabled={!aiModelLoaded}
+                                disabled={isLoading}
                                 className="flex flex-col items-center justify-center gap-3 p-8 bg-gray-50 rounded-xl border-2 border-dashed border-gray-200 hover:border-nature-300 hover:bg-nature-50/30 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                             >
                                 <Camera className="h-8 w-8 text-gray-600" />
@@ -212,7 +217,7 @@ const AILensPage = () => {
                             {/* Upload Image */}
                             <button
                                 onClick={() => fileInputRef.current?.click()}
-                                disabled={!aiModelLoaded}
+                                disabled={isLoading}
                                 className="flex flex-col items-center justify-center gap-3 p-8 bg-gray-50 rounded-xl border-2 border-dashed border-gray-200 hover:border-nature-300 hover:bg-nature-50/30 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                             >
                                 <Upload className="h-8 w-8 text-gray-600" />

@@ -124,7 +124,7 @@ const MarketPricesPage = () => {
             {/* Header */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
-                    <h1 className="text-3xl font-bold text-nature-900 mb-2">Smart Market Finder</h1>
+                    <h1 className="text-3xl font-bold text-nature-900 mb-2">Mandi Market Prices</h1>
                     <p className="text-gray-600 flex items-center gap-2">
                         <MapPin className="h-4 w-4 text-nature-600" />
                         {status === 'locating' ? 'Locating you...' : `Markets near ${district}${state ? `, ${state}` : ''}`}
@@ -167,7 +167,7 @@ const MarketPricesPage = () => {
             {status === 'locating' && (
                 <div className="py-20 text-center bg-gray-50 rounded-3xl animate-pulse">
                     <MapPin className="h-12 w-12 text-gray-300 mx-auto mb-4" />
-                    <p className="text-gray-500 font-bold">Triangulating your location via GPS...</p>
+                    <p className="text-gray-500 font-bold">Finding your location...</p>
                 </div>
             )}
 

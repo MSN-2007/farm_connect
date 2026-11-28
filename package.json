@@ -1,7 +1,7 @@
 {
   "name": "farm-connect",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.0-alpha.1",
   "license": "UNLICENSED",
   "author": "AgriQion",
   "type": "module",

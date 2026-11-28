@@ -42,7 +42,6 @@ const CalculatorPage = () => {
         { id: 'fert', name: 'Fertilizer', icon: FlaskConical, color: 'text-purple-600', bg: 'bg-purple-50', desc: 'Calculate bags of Urea, DAP, MOP' },
         { id: 'water', name: 'Irrigation', icon: Waves, color: 'text-blue-600', bg: 'bg-blue-50', desc: 'Water volume & pump runtime' },
         { id: 'yield', name: 'Yield Estimate', icon: TrendingUp, color: 'text-amber-600', bg: 'bg-amber-50', desc: 'Predict harvest weight (Quintals)' },
-        { id: 'area', name: 'Unit Converter', icon: ArrowLeftRight, color: 'text-gray-600', bg: 'bg-gray-50', desc: 'Acre, Hectare, Bigha conversion' },
     ];
 
     const crops = {
@@ -187,19 +186,6 @@ const CalculatorPage = () => {
             });
         }
 
-        // 6. Area Tool
-        else if (activeTool === 'area') {
-            const sqm = areaInSqM;
-            setResult({
-                converted: {
-                    'Acre': (sqm / 4046.86).toFixed(3),
-                    'Hectare': (sqm / 10000).toFixed(3),
-                    'Bigha (Pucca)': (sqm / 2529).toFixed(2),
-                    'Gunta': (sqm / 101.17).toFixed(1)
-                }
-            });
-        }
-
     }, [activeTool, area, unit, rowSpacing, plantSpacing, spacingUnit, mortality, crop, fertType, soilType, irrigationMethod, temp, plantHealth, variety]);
 
     return (
@@ -216,7 +202,7 @@ const CalculatorPage = () => {
                             <WifiOff className="h-3 w-3" /> Offline Ready
                         </span>
                     </div>
-                    <p className="text-gray-500 font-bold">Precision farming tools (Billion Scale Engine)</p>
+                    <p className="text-gray-500 font-bold">Seed, fertilizer, irrigation, and yield estimators for your field</p>
                 </div>
             </div>
 
@@ -268,8 +254,7 @@ const CalculatorPage = () => {
 
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                             {/* 1. Global Area Input */}
-                            {activeTool !== 'area' && (
-                                <>
+                            <>
                                     <div className="space-y-3">
                                         <label className="text-xs font-black text-gray-400 uppercase tracking-widest px-2">Total Land Area</label>
                                         <input
@@ -291,7 +276,6 @@ const CalculatorPage = () => {
                                         </select>
                                     </div>
                                 </>
-                            )}
 
                             {/* 2. Plant Population Specific Inputs */}
                             {activeTool === 'plant-pop' && (
@@ -343,33 +327,7 @@ const CalculatorPage = () => {
                                 </div>
                             )}
 
-                            {/* 3. Area Converter Specific Inputs */}
-                            {activeTool === 'area' && (
-                                <div className="md:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-8">
-                                    <div className="space-y-3">
-                                        <label className="text-xs font-black text-gray-400 uppercase tracking-widest px-2">Amount</label>
-                                        <input
-                                            type="number"
-                                            value={area}
-                                            onChange={(e) => setArea(e.target.value)}
-                                            placeholder="Enter value"
-                                            className="w-full px-8 py-5 bg-gray-50 border-2 border-transparent focus:border-nature-500 rounded-3xl font-black text-2xl"
-                                        />
-                                    </div>
-                                    <div className="space-y-3">
-                                        <label className="text-xs font-black text-gray-400 uppercase tracking-widest px-2">From Unit</label>
-                                        <select
-                                            value={unit}
-                                            onChange={(e) => setUnit(e.target.value)}
-                                            className="w-full px-8 py-5 bg-gray-50 border-2 border-transparent focus:border-nature-500 rounded-3xl font-black text-xl appearance-none"
-                                        >
-                                            {Object.keys(areaToSqM).map(u => <option key={u}>{u}</option>)}
-                                        </select>
-                                    </div>
-                                </div>
-                            )}
-
-                            {/* 4. Other Tools Inputs (Simplified) */}
+                            {/* 3. Other Tools Inputs */}
                             {['seed', 'fert', 'water', 'yield'].includes(activeTool) && (
                                 <div className="md:col-span-2 pt-6 border-t border-gray-100">
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
@@ -444,32 +402,18 @@ const CalculatorPage = () => {
                         <div className="bg-nature-900 rounded-[40px] p-10 text-white shadow-2xl relative overflow-hidden group animate-in fade-in slide-in-from-bottom-4 duration-500">
                             <div className="absolute top-0 right-0 p-8 opacity-20"><Sparkles className="h-32 w-32" /></div>
 
-                            {activeTool !== 'area' ? (
-                                <div className="relative z-10">
-                                    <p className="text-nature-400 font-black uppercase tracking-[0.2em] mb-4 flex items-center gap-2">
-                                        <Beaker className="h-5 w-5" /> Calculated Result
-                                    </p>
-                                    <h3 className="text-6xl font-black mb-4 tracking-tighter">{result.main}</h3>
-                                    <p className="text-xl font-bold text-gray-300 opacity-90">{result.label}</p>
-                                    {result.secondary && (
-                                        <div className="mt-8 pt-8 border-t border-nature-800 flex items-center gap-3 text-nature-300 font-bold">
-                                            <Info className="h-5 w-5" /> {result.secondary}
-                                        </div>
-                                    )}
-                                </div>
-                            ) : (
-                                <div className="relative z-10">
-                                    <p className="text-nature-400 font-black uppercase tracking-[0.2em] mb-8">Conversions</p>
-                                    <div className="grid grid-cols-2 md:grid-cols-4 gap-8">
-                                        {Object.entries(result.converted).map(([u, v]) => (
-                                            <div key={u}>
-                                                <p className="text-nature-500 text-[10px] font-black uppercase">{u}</p>
-                                                <p className="text-2xl font-black">{v}</p>
-                                            </div>
-                                        ))}
+                            <div className="relative z-10">
+                                <p className="text-nature-400 font-black uppercase tracking-[0.2em] mb-4 flex items-center gap-2">
+                                    <Beaker className="h-5 w-5" /> Calculated Result
+                                </p>
+                                <h3 className="text-6xl font-black mb-4 tracking-tighter">{result.main}</h3>
+                                <p className="text-xl font-bold text-gray-300 opacity-90">{result.label}</p>
+                                {result.secondary && (
+                                    <div className="mt-8 pt-8 border-t border-nature-800 flex items-center gap-3 text-nature-300 font-bold">
+                                        <Info className="h-5 w-5" /> {result.secondary}
                                     </div>
-                                </div>
-                            )}
+                                )}
+                            </div>
                         </div>
                     ) : (
                         <div className="bg-gray-50 rounded-[40px] p-16 text-center border-2 border-dashed border-gray-200">
