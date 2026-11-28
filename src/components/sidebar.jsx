@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
     Home,
     Users,
@@ -21,11 +21,15 @@ import {
     LogOut,
     Sparkles,
     Download,
-    X
+    X,
+    Package,
+    Heart,
+    MessageSquare
 } from 'lucide-react';
 import { cn } from '../lib/utils';
+import { useAuth } from '../context/auth-context';
 
-const SidebarContent = ({ setIsOpen, location, menuSections }) => (
+const SidebarContent = ({ setIsOpen, location, menuSections, onSettings, onLogout }) => (
     <div className="flex flex-col h-full bg-white">
         {/* Logo & Mobile Close */}
         <div className="p-6 border-b border-gray-200 flex items-center justify-between">
@@ -93,11 +97,17 @@ const SidebarContent = ({ setIsOpen, location, menuSections }) => (
 
         {/* Footer Actions */}
         <div className="p-4 border-t border-gray-100 space-y-1">
-            <button className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-gray-600 hover:bg-gray-100 transition-all w-full text-left">
+            <button
+                onClick={onSettings}
+                className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-gray-600 hover:bg-gray-100 transition-all w-full text-left"
+            >
                 <Settings className="h-5 w-5 text-gray-400" />
-                <span className="font-bold text-sm">Settings</span>
+                <span className="font-bold text-sm">Profile & Settings</span>
             </button>
-            <button className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-red-600 hover:bg-red-50 transition-all w-full text-left">
+            <button
+                onClick={onLogout}
+                className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-red-600 hover:bg-red-50 transition-all w-full text-left"
+            >
                 <LogOut className="h-5 w-5" />
                 <span className="font-bold text-sm">Logout</span>
             </button>
@@ -107,6 +117,19 @@ const SidebarContent = ({ setIsOpen, location, menuSections }) => (
 
 const Sidebar = ({ isOpen, setIsOpen }) => {
     const location = useLocation();
+    const navigate = useNavigate();
+    const { logout } = useAuth();
+
+    const handleSettings = () => {
+        setIsOpen(false);
+        navigate('/profile');
+    };
+
+    const handleLogout = async () => {
+        setIsOpen(false);
+        await logout();
+        navigate('/login');
+    };
 
     const menuSections = [
         {
@@ -114,12 +137,15 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
             items: [
                 { name: 'Home', icon: Home, path: '/' },
                 { name: 'Community', icon: Users, path: '/community' },
+                { name: 'Messages', icon: MessageSquare, path: '/messages' },
             ]
         },
         {
             title: 'Marketplace',
             items: [
                 { name: 'Buy & Sell', icon: ShoppingCart, path: '/buy-sell' },
+                { name: 'Orders', icon: Package, path: '/orders' },
+                { name: 'Wishlist', icon: Heart, path: '/wishlist' },
                 { name: 'Market Prices', icon: TrendingUp, path: '/market-prices' },
                 { name: 'Rentals', icon: Wrench, path: '/rentals' },
                 { name: 'Shops', icon: Store, path: '/shops' },
@@ -157,7 +183,7 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
         <>
             {/* Desktop Sidebar (Fixed) */}
             <aside className="hidden lg:flex w-64 bg-white border-r border-gray-100 h-screen fixed left-0 top-0 flex-col z-40">
-                <SidebarContent setIsOpen={setIsOpen} location={location} menuSections={menuSections} />
+                <SidebarContent setIsOpen={setIsOpen} location={location} menuSections={menuSections} onSettings={handleSettings} onLogout={handleLogout} />
             </aside>
 
             {/* Mobile Sidebar (Drawer Overlay) */}
@@ -168,7 +194,7 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
                         onClick={() => setIsOpen(false)} 
                     />
                     <aside className="relative w-72 max-w-[85vw] bg-white h-full shadow-2xl flex flex-col animate-in slide-in-from-left duration-500 ease-out">
-                        <SidebarContent setIsOpen={setIsOpen} location={location} menuSections={menuSections} />
+                        <SidebarContent setIsOpen={setIsOpen} location={location} menuSections={menuSections} onSettings={handleSettings} onLogout={handleLogout} />
                     </aside>
                 </div>
             )}

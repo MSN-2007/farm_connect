@@ -8,7 +8,7 @@ const REGIONS = ['APAC', 'EMEA', 'AMER'];
 const CURRENT_REGION = 'APAC'; // Dynamic sharding based on IP in production
 
 // 🔒 Backend Proxy Configuration
-const BACKEND_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+const BACKEND_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 
 const API_CONFIG = {
     // 🌤️ Weather APIs - Served via Proxy
@@ -47,12 +47,13 @@ const CACHE_TTL = 10 * 60 * 1000; // 10 minutes cache
 /**
  * Intelligent fetcher that routes to Backend Proxy
  */
-export const smartFetch = async (service, params = {}) => {
+export const smartFetch = async (service, params = {}, customMethod = null) => {
+    const isWrite = customMethod && customMethod.toUpperCase() !== 'GET';
     // 1. Generate unique cache key
     const cacheKey = `${service}_${JSON.stringify(params)}`;
 
-    // 2. Memory Cache Check
-    if (REQUEST_CACHE.has(cacheKey)) {
+    // 2. Memory Cache Check (GET requests only)
+    if (!isWrite && REQUEST_CACHE.has(cacheKey)) {
         const cached = REQUEST_CACHE.get(cacheKey);
         if (Date.now() - cached.timestamp < CACHE_TTL) {
             console.log(`🚀 [Proxy Cache] Serving ${service} from local cache.`);
@@ -62,7 +63,7 @@ export const smartFetch = async (service, params = {}) => {
 
     try {
         let url;
-        let method = 'GET';
+        let method = customMethod ? customMethod.toUpperCase() : 'GET';
         let body = null;
         let headers = {
             'Accept': 'application/json'
@@ -77,6 +78,18 @@ export const smartFetch = async (service, params = {}) => {
             const endpoint = params.forecast ? API_CONFIG.forecast.baseUrl : API_CONFIG.weather.baseUrl;
             const queryParams = new URLSearchParams(params).toString();
             url = `${endpoint}?${queryParams}`;
+        } else if (service === 'forecast') {
+            const queryParams = new URLSearchParams(params).toString();
+            url = `${API_CONFIG.forecast.baseUrl}?${queryParams}`;
+        } else if (service === 'analytics') {
+            url = API_CONFIG.analytics.baseUrl;
+            if (method === 'POST' || method === 'PUT') {
+                body = JSON.stringify(params);
+                headers['Content-Type'] = 'application/json';
+            } else if (params && Object.keys(params).length > 0) {
+                const queryParams = new URLSearchParams(params).toString();
+                url = `${url}?${queryParams}`;
+            }
         } else if (service === 'ai') {
             url = API_CONFIG.ai.endpoint;
             method = 'POST';
@@ -102,8 +115,8 @@ export const smartFetch = async (service, params = {}) => {
             throw new Error(`Service ${service} not supported via proxy yet.`);
         }
 
-        // 🛡️ CSRF Handling for POST requests
-        if (method === 'POST') {
+        // 🛡️ CSRF Handling for mutating requests
+        if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
             try {
                 const csrfRes = await fetch(`${BACKEND_URL}/api/csrf-token`, { credentials: 'include' });
                 const { csrfToken } = await csrfRes.json();
@@ -129,17 +142,54 @@ export const smartFetch = async (service, params = {}) => {
 
         const data = await response.json();
 
-        // 3. Update cache
-        REQUEST_CACHE.set(cacheKey, {
-            data,
-            timestamp: Date.now()
-        });
+        // 3. Update or invalidate cache
+        if (method === 'GET' && !data?.error && data?.status !== 'unavailable') {
+            REQUEST_CACHE.set(cacheKey, {
+                data,
+                timestamp: Date.now()
+            });
+        } else if (isWrite) {
+            for (const key of REQUEST_CACHE.keys()) {
+                if (key.startsWith(`${service}_`)) REQUEST_CACHE.delete(key);
+            }
+        }
 
         return data;
     } catch (error) {
         console.error(`❌ Proxy Request Failed (${service}):`, error.message);
         return { error: error.message }; // ✅ FIX: Return error object instead of null to prevent white-screen crashes
     }
+};
+
+export const getApiUrl = () => BACKEND_URL;
+
+export const getCsrfToken = async () => {
+    try {
+        const res = await fetch(`${BACKEND_URL}/api/csrf-token`, { credentials: 'include' });
+        const data = await res.json();
+        return data.csrfToken || null;
+    } catch {
+        return null;
+    }
+};
+
+export const apiFetch = async (path, options = {}) => {
+    const method = (options.method || 'GET').toUpperCase();
+    const headers = { ...(options.headers || {}) };
+    if (localStorage.getItem('farmcon_demo_mode') === 'true') {
+        headers['X-Demo-Mode'] = 'true';
+    }
+    if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) && !headers['X-CSRF-Token']) {
+        const csrfToken = await getCsrfToken();
+        if (csrfToken) headers['X-CSRF-Token'] = csrfToken;
+    }
+    const url = path.startsWith('http') ? path : `${BACKEND_URL}${path.startsWith('/') ? '' : '/'}${path}`;
+    return fetch(url, {
+        ...options,
+        method,
+        headers,
+        credentials: 'include'
+    });
 };
 
 export default API_CONFIG;

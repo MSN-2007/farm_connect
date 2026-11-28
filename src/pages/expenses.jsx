@@ -1,46 +1,45 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Plus, TrendingDown, TrendingUp, DollarSign, X } from 'lucide-react';
 import { cn } from '../lib/utils';
 
+const DEFAULT_EXPENSES = [
+    { id: 1, category: 'Seeds', description: 'Wheat seeds', amount: 5000, date: '2026-10-15', type: 'expense' },
+    { id: 2, category: 'Fertilizer', description: 'NPK fertilizer', amount: 8000, date: '2026-10-20', type: 'expense' },
+    { id: 3, category: 'Labor', description: 'Harvest labor', amount: 12000, date: '2026-11-01', type: 'expense' }
+];
+
+const DEFAULT_REVENUE = [
+    { id: 1, category: 'Wheat Sale', description: '50 quintals', amount: 45000, date: '2026-11-15', type: 'revenue' }
+];
+
 const ExpensesPage = () => {
     const [showAddExpenseModal, setShowAddExpenseModal] = useState(false);
-    const [expenses, setExpenses] = useState([
-        {
-            id: 1,
-            category: 'Seeds',
-            description: 'Wheat seeds',
-            amount: 5000,
-            date: '2025-10-15',
-            type: 'expense'
-        },
-        {
-            id: 2,
-            category: 'Fertilizer',
-            description: 'NPK fertilizer',
-            amount: 8000,
-            date: '2025-10-20',
-            type: 'expense'
-        },
-        {
-            id: 3,
-            category: 'Labor',
-            description: 'Harvest labor',
-            amount: 12000,
-            date: '2025-11-01',
-            type: 'expense'
+    const [entryType, setEntryType] = useState('expense');
+    const [expenses, setExpenses] = useState(() => {
+        try {
+            const saved = localStorage.getItem('farmconnect_expenses');
+            return saved ? JSON.parse(saved) : DEFAULT_EXPENSES;
+        } catch {
+            return DEFAULT_EXPENSES;
         }
-    ]);
+    });
 
-    const [revenue, setRevenue] = useState([
-        {
-            id: 1,
-            category: 'Wheat Sale',
-            description: '50 quintals',
-            amount: 45000,
-            date: '2025-11-15',
-            type: 'revenue'
+    const [revenue, setRevenue] = useState(() => {
+        try {
+            const saved = localStorage.getItem('farmconnect_revenue');
+            return saved ? JSON.parse(saved) : DEFAULT_REVENUE;
+        } catch {
+            return DEFAULT_REVENUE;
         }
-    ]);
+    });
+
+    useEffect(() => {
+        try { localStorage.setItem('farmconnect_expenses', JSON.stringify(expenses)); } catch {}
+    }, [expenses]);
+
+    useEffect(() => {
+        try { localStorage.setItem('farmconnect_revenue', JSON.stringify(revenue)); } catch {}
+    }, [revenue]);
 
     const [formData, setFormData] = useState({
         category: '',
@@ -80,16 +79,20 @@ const ExpensesPage = () => {
             return;
         }
 
-        const newExpense = {
+        const newEntry = {
             id: Date.now(),
             category: formData.category,
             description: formData.description,
             amount: parseFloat(formData.amount),
             date: formData.date,
-            type: 'expense'
+            type: entryType
         };
 
-        setExpenses(prev => [newExpense, ...prev]);
+        if (entryType === 'revenue') {
+            setRevenue(prev => [newEntry, ...prev]);
+        } else {
+            setExpenses(prev => [newEntry, ...prev]);
+        }
         setFormData({
             category: '',
             amount: '',
@@ -107,13 +110,22 @@ const ExpensesPage = () => {
                     <h1 className="text-3xl font-bold text-nature-900">Profit & Expense Tracker</h1>
                     <span className="text-2xl">💰</span>
                 </div>
-                <button
-                    onClick={() => setShowAddExpenseModal(true)}
-                    className="flex items-center gap-2 px-4 py-2.5 bg-nature-700 text-white rounded-lg font-medium hover:bg-nature-800 transition-colors"
-                >
-                    <Plus className="h-4 w-4" />
-                    Add Expense
-                </button>
+                <div className="flex items-center gap-2">
+                    <button
+                        onClick={() => { setEntryType('revenue'); setShowAddExpenseModal(true); }}
+                        className="flex items-center gap-2 px-4 py-2.5 bg-green-600 text-white rounded-lg font-medium hover:bg-green-700 transition-colors"
+                    >
+                        <Plus className="h-4 w-4" />
+                        Add Revenue
+                    </button>
+                    <button
+                        onClick={() => { setEntryType('expense'); setShowAddExpenseModal(true); }}
+                        className="flex items-center gap-2 px-4 py-2.5 bg-nature-700 text-white rounded-lg font-medium hover:bg-nature-800 transition-colors"
+                    >
+                        <Plus className="h-4 w-4" />
+                        Add Expense
+                    </button>
+                </div>
             </div>
 
             {/* Summary Cards */}

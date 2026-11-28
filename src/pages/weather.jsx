@@ -9,58 +9,75 @@ import { cn } from '../lib/utils';
 import { smartFetch } from '../lib/api-config';
 
 const WeatherPage = () => {
-    const [forecastRange, setForecastRange] = useState('7 Days');
+    const [forecastRange, setForecastRange] = useState('5 Days');
     const [hoveredBar, setHoveredBar] = useState(null);
     const [isSyncing, setIsSyncing] = useState(false);
     const [lastSynced, setLastSynced] = useState(null);
+    const [showDetailedLog, setShowDetailedLog] = useState(false);
+    const [syncError, setSyncError] = useState('');
     const [weatherData, setWeatherData] = useState({
-        locationName: 'Simulated Farm',
-        temp: 28,
-        condition: 'Partly Cloudy',
-        feelsLike: 30,
-        minTemp: 22,
-        maxTemp: 32,
-        humidity: 75,
-        windSpeed: 14,
-        windDirection: 'North-East',
-        windDeg: 45,
-        pressure: 1013,
-        visibility: 8,
-        uvIndex: 6,
-        uvLevel: 'High',
-        sunlightIntensity: 'Very High',
-        luxValue: 1250,
-        solarRadiation: '650 W/m²',
-        soilTemp: 26,
-        soilMoisture: 45,
-        dewPoint: 21,
-        aqi: 42,
-        aqiLevel: 'Good',
-        precipProb: '10%',
-        scientificNote: 'Awaiting local sync...'
+        locationName: 'Syncing Location...',
+        temp: '--',
+        condition: 'Loading',
+        feelsLike: '--',
+        minTemp: '--',
+        maxTemp: '--',
+        humidity: '--',
+        windSpeed: 0,
+        windDirection: '—',
+        windDeg: 0,
+        pressure: '--',
+        visibility: '--',
+        uvIndex: 'N/A',
+        uvLevel: 'Not available',
+        sunlightIntensity: '—',
+        luxValue: 'N/A',
+        solarRadiation: 'Estimated from cloud cover',
+        soilType: 'Detecting...',
+        soilPH: '—',
+        soilTemp: '--',
+        soilMoisture: 0,
+        waterTable: '—',
+        dewPoint: '--',
+        aqi: 'N/A',
+        aqiLevel: 'Not available',
+        precipProb: '0%',
+        scientificNote: 'Syncing regional weather and soil telemetry...'
     });
     const [searchQuery, setSearchQuery] = useState('');
     const [forecastData, setForecastData] = useState([]);
     const [activeMetric, setActiveMetric] = useState('temp');
 
+    const degToCompass = (deg = 0) => {
+        const dirs = ['North', 'North-East', 'East', 'South-East', 'South', 'South-West', 'West', 'North-West'];
+        return dirs[Math.round(((deg % 360) / 45)) % 8];
+    };
+
+    const getSunlightFromClouds = (cloudsPct = 0) => {
+        if (cloudsPct <= 20) return 'Very High';
+        if (cloudsPct <= 50) return 'High';
+        if (cloudsPct <= 80) return 'Moderate';
+        return 'Low';
+    };
+
     useEffect(() => {
-        const syncWeather = async () => {
+        const initWeather = async () => {
             const manager = (await import('../lib/offline-data-manager')).default;
             const cached = await manager.getWeatherData('Current Location');
             if (cached && cached.length > 0) {
                 setLastSynced(new Date(cached[0].cachedAt).toLocaleString());
                 setForecastData(cached);
-                if (cached[0].detailed) setWeatherData(cached[0].detailed);
-            } else {
-                // Initial fallback
-                setForecastData(generateForecastData(7));
+                if (cached[0].detailed) setWeatherData(prev => ({ ...prev, ...cached[0].detailed }));
             }
+            // Auto-sync live weather on mount (falls back to Delhi if GPS is unavailable)
+            handleSync(null, true);
         };
-        syncWeather();
+        initWeather();
     }, []);
 
-    const handleSync = async (cityName = null) => {
+    const handleSync = async (cityName = null, silent = false) => {
         setIsSyncing(true);
+        setSyncError('');
         const manager = (await import('../lib/offline-data-manager')).default;
 
         try {
@@ -69,20 +86,21 @@ const WeatherPage = () => {
 
             if (cityName && typeof cityName === 'string' && cityName.trim() !== '') {
                 queryParams = { q: cityName.trim() };
-                console.log(`📍 [Weather] Searching for city: ${cityName}`);
             } else {
-                // 1. Get real location via GPS
-                console.log("📍 [Weather] Requesting geolocation...");
-                const pos = await new Promise((res, rej) => {
-                    navigator.geolocation.getCurrentPosition(res, rej, {
-                        enableHighAccuracy: true,
-                        timeout: 10000
+                try {
+                    const pos = await new Promise((res, rej) => {
+                        navigator.geolocation.getCurrentPosition(res, rej, {
+                            enableHighAccuracy: true,
+                            timeout: 8000
+                        });
                     });
-                });
-                latitude = pos.coords.latitude;
-                longitude = pos.coords.longitude;
-                queryParams = { lat: latitude, lon: longitude };
-                console.log(`📍 [Weather] Geolocation acquired: ${latitude}, ${longitude}`);
+                    latitude = pos.coords.latitude;
+                    longitude = pos.coords.longitude;
+                    queryParams = { lat: latitude, lon: longitude };
+                } catch {
+                    // Fallback to default regional city when geolocation is denied/unavailable
+                    queryParams = { q: 'New Delhi' };
+                }
             }
 
             // 2. Fetch atmospheric data (Weather Proxy)
@@ -91,64 +109,57 @@ const WeatherPage = () => {
                 units: 'metric'
             });
 
-            if (!realData || realData.error) throw new Error(realData.error || "Weather service returned no data");
+            if (!realData || realData.error) throw new Error(realData?.error || "Weather service returned no data");
 
             // 2.5 Fetch REAL 5-Day Forecast
-            console.log("📅 [Weather] Fetching 5-day predictive forecast...");
-            const realForecast = await smartFetch('weather', {
+            const realForecast = await smartFetch('forecast', {
                 ...queryParams,
-                forecast: true,
                 units: 'metric'
-            }).catch(err => {
-                console.warn("⚠️ Forecast fetch failed, using generated fallback:", err);
-                return null;
-            });
+            }).catch(() => null);
 
             // 3. Fetch Agricultural Intelligence (Soil/Water)
-            // Use coords from weather response (more accurate for city search)
             const targetLat = realData.coord?.lat || latitude;
             const targetLon = realData.coord?.lon || longitude;
 
-            console.log("🧠 [Weather] Fetching regional intelligence...");
-            const agriIntel = await smartFetch('agri-intelligence', {
-                lat: targetLat,
-                lon: targetLon
-            }).catch(err => {
-                console.warn("⚠️ Agri-Intelligence failed, using estimates:", err);
-                return null;
-            });
+            const agriIntel = (targetLat !== undefined && targetLon !== undefined)
+                ? await smartFetch('agri-intelligence', { lat: targetLat, lon: targetLon }).catch(() => null)
+                : null;
 
+            const cloudsPct = realData.clouds?.all || 0;
+            const windDeg = realData.wind?.deg || 0;
+            const tempVal = Math.round(realData.main.temp);
+            const humidityVal = realData.main.humidity;
             const freshDetailed = {
                 locationName: realData.name || 'Current Location',
-                temp: Math.round(realData.main.temp),
-                condition: realData.weather[0].main,
+                temp: tempVal,
+                condition: realData.weather?.[0]?.main || 'Clear',
                 feelsLike: Math.round(realData.main.feels_like),
                 minTemp: Math.round(realData.main.temp_min),
                 maxTemp: Math.round(realData.main.temp_max),
-                humidity: realData.main.humidity,
-                windSpeed: Math.round(realData.wind.speed * 3.6),
-                windDirection: 'North-East',
-                windDeg: realData.wind.deg || 0,
+                humidity: humidityVal,
+                windSpeed: Math.round((realData.wind?.speed || 0) * 3.6),
+                windDirection: degToCompass(windDeg),
+                windDeg,
                 pressure: realData.main.pressure,
-                visibility: Math.round(realData.visibility / 1000),
-                uvIndex: 6,
-                aqi: 42,
-                precipProb: (realData.clouds?.all || 0) + '%',
-                // Mix in Agricultural Intelligence
-                soilType: agriIntel?.soilType || 'Detecting...',
-                soilPH: agriIntel?.soilPH || 7.0,
-                soilMoisture: agriIntel?.soilMoistureEstimate || 45,
-                soilTemp: Math.round(realData.main.temp - 2), // Estimation
-                waterTable: agriIntel?.waterTableDepth || 'Unknown',
-                scientificNote: agriIntel?.scientificNote || 'Scientific profiling complete for your region.'
+                visibility: Math.round((realData.visibility || 10000) / 1000),
+                sunlightIntensity: getSunlightFromClouds(cloudsPct),
+                solarRadiation: `${Math.max(100, Math.round(800 * (1 - cloudsPct / 130)))} W/m² (est.)`,
+                precipProb: `${cloudsPct}%`,
+                dewPoint: Math.round(tempVal - ((100 - humidityVal) / 5)),
+                coords: targetLat !== undefined && targetLon !== undefined ? `${targetLat.toFixed(3)}, ${targetLon.toFixed(3)}` : '—',
+                soilType: agriIntel && !agriIntel.error && agriIntel.soilType ? agriIntel.soilType : 'Unavailable',
+                soilPH: agriIntel && !agriIntel.error && agriIntel.soilPH ? agriIntel.soilPH : '—',
+                soilMoisture: agriIntel && !agriIntel.error && agriIntel.soilMoistureEstimate ? agriIntel.soilMoistureEstimate : 0,
+                soilTemp: Math.round(tempVal - 2),
+                waterTable: agriIntel && !agriIntel.error && agriIntel.waterTableDepth ? agriIntel.waterTableDepth : '—',
+                scientificNote: agriIntel && !agriIntel.error && agriIntel.scientificNote
+                    ? agriIntel.scientificNote
+                    : 'Live atmospheric telemetry synced. Configure AI_GEMINI_KEY for regional soil profiling.'
             };
 
             setWeatherData(prev => ({ ...prev, ...freshDetailed }));
-            console.log(`✅ [Weather] Sync complete for ${realData.name}`);
 
-            let forecastToSave;
-            if (realForecast && realForecast.list) {
-                // Map OpenWeather 5-day / 3-hour forecast to our daily format
+            if (realForecast && Array.isArray(realForecast.list) && realForecast.list.length > 0) {
                 const dailyMap = {};
                 realForecast.list.forEach(item => {
                     const date = new Date(item.dt * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
@@ -156,104 +167,94 @@ const WeatherPage = () => {
                         dailyMap[date] = {
                             date,
                             temp: Math.round(item.main.temp),
-                            rainfall: item.rain ? item.rain['3h'] || 0 : 0,
+                            rainfall: item.rain ? Number((item.rain['3h'] || 0).toFixed(1)) : 0,
                             humidity: item.main.humidity,
-                            wind: Math.round(item.wind.speed * 3.6),
+                            wind: Math.round((item.wind?.speed || 0) * 3.6),
                             location: realData.name || 'Current Location',
                             detailed: freshDetailed
                         };
                     }
                 });
-                forecastToSave = Object.values(dailyMap);
-            } else {
-                forecastToSave = generateForecastData(15).map(d => ({
-                    ...d,
-                    location: realData.name || 'Current Location',
-                    detailed: freshDetailed
-                }));
+                const forecastToSave = Object.values(dailyMap);
+                setForecastData(forecastToSave);
+                await manager.saveWeatherData(forecastToSave);
             }
-
-            setForecastData(forecastToSave);
-            await manager.saveWeatherData(forecastToSave);
-
+            setLastSynced(new Date().toLocaleString());
         } catch (e) {
             console.error("❌ [Weather] Sync failed:", e.message);
             const errorMsg = e.code === 1 ? "Location permission denied" : e.message;
-            alert(`Weather Sync Failed: ${errorMsg}`);
-
-            const freshData = generateForecastData(15).map(d => ({ ...d, location: 'Current Location' }));
-            await manager.saveWeatherData(freshData);
-        }
-
-        setTimeout(() => {
+            setSyncError(`Weather sync failed: ${errorMsg}`);
+            if (!silent) {
+                setSyncError(`Weather sync failed: ${errorMsg}`);
+            }
+        } finally {
             setIsSyncing(false);
-            setLastSynced(new Date().toLocaleString());
-        }, 1500);
+        }
     };
 
     // Current weather data now uses state
     const currentWeather = weatherData;
 
-    // AI Farming Advisories
-    const advisories = [
-        {
-            id: 1,
-            day: 'Today',
-            icon: Sprout,
-            message: 'Optimal temperature for nitrogen absorption. Consider applying fertilizer before evening.',
-            color: 'green'
-        },
-        {
-            id: 2,
-            day: 'Tomorrow',
-            icon: Wind,
-            message: 'Wind speed increasing to 18km/h. Avoid foliar spray during midday hours.',
-            color: 'amber'
-        },
-        {
-            id: 3,
-            day: 'Day 3',
-            icon: CloudRain,
-            message: 'Thunderstorm warning. High risk of crop lodging in North Field. Ensure drainage is clear.',
-            color: 'red'
-        }
-    ];
+    // Dynamic Farming Advisories derived from live weather & forecast
+    const advisories = (() => {
+        const list = [];
+        const temp = Number(currentWeather.temp);
+        const wind = Number(currentWeather.windSpeed);
+        const humidity = Number(currentWeather.humidity);
+        const maxRain = forecastData.reduce((m, d) => Math.max(m, Number(d.rainfall) || 0), 0);
 
-    // Generate forecast data based on range
-    const generateForecastData = (days) => {
-        const data = [];
-        const startDate = new Date();
-
-        for (let i = 0; i < days; i++) {
-            const date = new Date(startDate);
-            date.setDate(startDate.getDate() + i);
-
-            const baseTemp = 27;
-            const variation = Math.sin(i / 3) * 4 + Math.random() * 2;
-            const temp = Math.round(baseTemp + variation);
-
-            const rainfall = Math.random() > 0.7 ? Math.round(Math.random() * 16) : 0;
-
-            data.push({
-                date: date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
-                temp,
-                rainfall,
-                humidity: Math.round(60 + Math.random() * 25),
-                uvIndex: Math.round(3 + Math.random() * 5),
-                wind: Math.round(8 + Math.random() * 12)
+        if (Number.isFinite(wind) && wind >= 18) {
+            list.push({
+                id: 'wind',
+                day: 'Current',
+                icon: Wind,
+                message: `Wind speed is ${wind} km/h (${currentWeather.windDirection}). Avoid foliar spraying to prevent drift.`,
+                color: 'amber'
+            });
+        } else {
+            list.push({
+                id: 'spray',
+                day: 'Current',
+                icon: Sprout,
+                message: `Calm wind (${wind || 0} km/h). Favorable window for fertilizer or foliar application.`,
+                color: 'green'
             });
         }
-        return data;
-    };
+
+        if (maxRain >= 5 || (Number.isFinite(humidity) && humidity >= 85)) {
+            list.push({
+                id: 'rain',
+                day: 'Forecast',
+                icon: CloudRain,
+                message: `High moisture / rainfall expected (up to ${maxRain} mm). Inspect field drainage and delay irrigation.`,
+                color: 'red'
+            });
+        } else if (Number.isFinite(temp) && temp >= 35) {
+            list.push({
+                id: 'heat',
+                day: 'Heat Alert',
+                icon: Sun,
+                message: `High temperature (${temp}°C). Schedule irrigation during early morning or evening to reduce evaporation.`,
+                color: 'amber'
+            });
+        } else {
+            list.push({
+                id: 'cond',
+                day: 'Forecast',
+                icon: Droplets,
+                message: `Conditions are moderate (${currentWeather.condition}, ${currentWeather.humidity}% humidity). Standard irrigation schedule applies.`,
+                color: 'green'
+            });
+        }
+
+        return list;
+    })();
 
     const getForecastDays = () => {
         switch (forecastRange) {
-            case '7 Days': return 7;
-            case '15 Days': return 15;
-            case '30 Days': return 30;
-            case '45 Days': return 45;
-            case '90 Days': return 90;
-            default: return 7;
+            case '3 Days': return 3;
+            case '5 Days': return 5;
+            default: return 5;
         }
     };
 
@@ -423,8 +424,11 @@ const WeatherPage = () => {
                         </div>
                     </div>
 
-                    <button className="mt-8 py-5 bg-nature-900 text-white rounded-3xl font-black text-sm flex items-center justify-center gap-2 hover:bg-nature-800 transition-all">
-                        View Detailed Log <Info className="h-4 w-4" />
+                    <button
+                        onClick={() => setShowDetailedLog(prev => !prev)}
+                        className="mt-8 py-5 bg-nature-900 text-white rounded-3xl font-black text-sm flex items-center justify-center gap-2 hover:bg-nature-800 transition-all"
+                    >
+                        {showDetailedLog ? 'Hide Detailed Log' : 'View Detailed Log'} <Info className="h-4 w-4" />
                     </button>
                 </div>
             </div>
@@ -522,7 +526,7 @@ const WeatherPage = () => {
                     </div>
                     <div className="flex flex-col gap-4">
                         <div className="flex bg-gray-50 p-2 rounded-2xl overflow-x-auto gap-2">
-                            {['7 Days', '15 Days', '30 Days', '90 Days'].map((range) => (
+                            {['3 Days', '5 Days'].map((range) => (
                                 <button
                                     key={range}
                                     onClick={() => setForecastRange(range)}
@@ -640,13 +644,63 @@ const WeatherPage = () => {
                     </div>
                 </div>
                 <button
-                    onClick={handleSync}
+                    onClick={() => handleSync(searchQuery || null)}
                     disabled={isSyncing}
                     className="px-10 py-5 bg-white text-nature-900 rounded-3xl font-black shadow-2xl active:scale-95 transition-all relative z-10 disabled:opacity-50"
                 >
                     {isSyncing ? "Syncing..." : "Sync Now"}
                 </button>
             </div>
+
+            {syncError && (
+                <div className="bg-amber-50 border border-amber-200 text-amber-900 rounded-2xl p-4 text-sm font-bold flex items-center gap-3">
+                    <AlertCircle className="h-5 w-5 text-amber-600 shrink-0" />
+                    <span>{syncError}</span>
+                </div>
+            )}
+
+            {showDetailedLog && (
+                <div className="bg-white rounded-[32px] p-8 border border-gray-100 shadow-sm space-y-4">
+                    <div className="flex items-center justify-between">
+                        <h3 className="text-xl font-black text-gray-900">Detailed Telemetry Log</h3>
+                        <span className="text-xs font-bold text-gray-400">
+                            {lastSynced ? `Synced: ${lastSynced}` : 'Not synced yet'}
+                        </span>
+                    </div>
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                        <div className="p-3 bg-gray-50 rounded-xl"><span className="text-gray-400 block text-xs">Location</span><strong>{currentWeather.locationName}</strong></div>
+                        <div className="p-3 bg-gray-50 rounded-xl"><span className="text-gray-400 block text-xs">Coordinates</span><strong>{currentWeather.coords || '—'}</strong></div>
+                        <div className="p-3 bg-gray-50 rounded-xl"><span className="text-gray-400 block text-xs">Dew Point</span><strong>{currentWeather.dewPoint}°C</strong></div>
+                        <div className="p-3 bg-gray-50 rounded-xl"><span className="text-gray-400 block text-xs">Visibility</span><strong>{currentWeather.visibility} km</strong></div>
+                    </div>
+                    {forecastData.length > 0 && (
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-left text-sm">
+                                <thead>
+                                    <tr className="border-b text-gray-400 text-xs uppercase">
+                                        <th className="py-2 pr-4">Date</th>
+                                        <th className="py-2 pr-4">Temp (°C)</th>
+                                        <th className="py-2 pr-4">Rain (mm)</th>
+                                        <th className="py-2 pr-4">Humidity (%)</th>
+                                        <th className="py-2">Wind (km/h)</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {forecastData.map((row, idx) => (
+                                        <tr key={idx} className="border-b last:border-0">
+                                            <td className="py-2 pr-4 font-bold">{row.date}</td>
+                                            <td className="py-2 pr-4">{row.temp}°C</td>
+                                            <td className="py-2 pr-4">{row.rainfall} mm</td>
+                                            <td className="py-2 pr-4">{row.humidity}%</td>
+                                            <td className="py-2">{row.wind} km/h</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </div>
+            )}
 
         </div>
     );

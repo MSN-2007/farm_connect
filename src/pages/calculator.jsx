@@ -389,6 +389,50 @@ const CalculatorPage = () => {
                                                 </select>
                                             </div>
                                         )}
+                                        {activeTool === 'water' && (
+                                            <>
+                                                <div className="space-y-3">
+                                                    <label className="text-xs font-black text-gray-400 uppercase tracking-widest px-2">Soil Type</label>
+                                                    <select value={soilType} onChange={e => setSoilType(e.target.value)} className="w-full px-6 py-4 bg-gray-50 rounded-2xl font-bold appearance-none border border-gray-200">
+                                                        {['Sandy', 'Loamy', 'Clay'].map(s => <option key={s}>{s}</option>)}
+                                                    </select>
+                                                </div>
+                                                <div className="space-y-3">
+                                                    <label className="text-xs font-black text-gray-400 uppercase tracking-widest px-2">Irrigation Method</label>
+                                                    <select value={irrigationMethod} onChange={e => setIrrigationMethod(e.target.value)} className="w-full px-6 py-4 bg-gray-50 rounded-2xl font-bold appearance-none border border-gray-200">
+                                                        {['Drip', 'Sprinkler', 'Flood'].map(m => <option key={m}>{m}</option>)}
+                                                    </select>
+                                                </div>
+                                                <div className="space-y-3">
+                                                    <label className="text-xs font-black text-gray-400 uppercase tracking-widest px-2">Climate / Temperature</label>
+                                                    <select value={temp} onChange={e => setTemp(e.target.value)} className="w-full px-6 py-4 bg-gray-50 rounded-2xl font-bold appearance-none border border-gray-200">
+                                                        {['Cool', 'Normal', 'Hot'].map(t => <option key={t}>{t}</option>)}
+                                                    </select>
+                                                </div>
+                                            </>
+                                        )}
+                                        {activeTool === 'yield' && (
+                                            <>
+                                                <div className="space-y-3">
+                                                    <label className="text-xs font-black text-gray-400 uppercase tracking-widest px-2">Select Crop</label>
+                                                    <select value={crop} onChange={e => setCrop(e.target.value)} className="w-full px-6 py-4 bg-gray-50 rounded-2xl font-bold appearance-none border border-gray-200">
+                                                        {Object.keys(crops).map(c => <option key={c}>{c}</option>)}
+                                                    </select>
+                                                </div>
+                                                <div className="space-y-3">
+                                                    <label className="text-xs font-black text-gray-400 uppercase tracking-widest px-2">Plant Health</label>
+                                                    <select value={plantHealth} onChange={e => setPlantHealth(e.target.value)} className="w-full px-6 py-4 bg-gray-50 rounded-2xl font-bold appearance-none border border-gray-200">
+                                                        {['Poor', 'Average', 'Good', 'Excellent'].map(h => <option key={h}>{h}</option>)}
+                                                    </select>
+                                                </div>
+                                                <div className="space-y-3">
+                                                    <label className="text-xs font-black text-gray-400 uppercase tracking-widest px-2">Seed Variety</label>
+                                                    <select value={variety} onChange={e => setVariety(e.target.value)} className="w-full px-6 py-4 bg-gray-50 rounded-2xl font-bold appearance-none border border-gray-200">
+                                                        {['Local', 'Improved', 'Hybrid'].map(v => <option key={v}>{v}</option>)}
+                                                    </select>
+                                                </div>
+                                            </>
+                                        )}
                                     </div>
                                 </div>
                             )}

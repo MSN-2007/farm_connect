@@ -1,9 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Package, Clock, MapPin, Phone, CheckCircle, XCircle, Truck, AlertCircle } from 'lucide-react';
 import { useAuth } from '../context/auth-context';
+import { apiFetch } from '../lib/api-config';
 import { cn } from '../lib/utils';
-
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 
 const OrdersPage = () => {
     const { user } = useAuth();
@@ -19,9 +18,7 @@ const OrdersPage = () => {
         setLoading(true);
         try {
             const endpoint = activeTab === 'buying' ? '/api/orders' : '/api/orders/seller';
-            const res = await fetch(`${API_URL}${endpoint}`, {
-                credentials: 'include'
-            });
+            const res = await apiFetch(endpoint);
             if (res.ok) {
                 const data = await res.json();
                 setOrders(data);
@@ -76,9 +73,8 @@ const OrdersPage = () => {
         if (!reason) return;
 
         try {
-            const res = await fetch(`${API_URL}/api/orders/${orderId}/cancel`, {
+            const res = await apiFetch(`/api/orders/${orderId}/cancel`, {
                 method: 'PUT',
-                credentials: 'include',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ reason })
             });
@@ -96,9 +92,8 @@ const OrdersPage = () => {
 
     const handleUpdateStatus = async (orderId, newStatus) => {
         try {
-            const res = await fetch(`${API_URL}/api/orders/${orderId}/status`, {
+            const res = await apiFetch(`/api/orders/${orderId}/status`, {
                 method: 'PUT',
-                credentials: 'include',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     status: newStatus,

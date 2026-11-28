@@ -295,7 +295,19 @@ const CoursesPage = () => {
                             </div>
 
                             {/* Action Button */}
-                            <button className="w-full py-3 bg-nature-700 text-white rounded-lg font-semibold hover:bg-nature-800 transition-colors">
+                            <button
+                                onClick={() => {
+                                    const key = 'farmconnect_enrolled_courses';
+                                    const current = JSON.parse(localStorage.getItem(key) || '[]');
+                                    if (!current.includes(course.id)) {
+                                        localStorage.setItem(key, JSON.stringify([...current, course.id]));
+                                        alert(`Enrolled in "${course.title}"!`);
+                                    } else {
+                                        alert(`You are already enrolled in "${course.title}".`);
+                                    }
+                                }}
+                                className="w-full py-3 bg-nature-700 text-white rounded-lg font-semibold hover:bg-nature-800 transition-colors"
+                            >
                                 {course.price === 'Free' ? 'Enroll Now' : 'Buy Course'}
                             </button>
                         </div>

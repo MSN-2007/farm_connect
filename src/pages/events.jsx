@@ -323,10 +323,33 @@ const EventsPage = () => {
                                     </div>
 
                                     <div className="flex gap-3">
-                                        <button className="flex-1 py-4 bg-nature-900 text-white rounded-2xl font-black text-sm flex items-center justify-center gap-2 hover:bg-black transition-all active:scale-95 shadow-xl shadow-nature-900/10">
+                                        <button
+                                            onClick={() => {
+                                                const key = 'farmconnect_registered_events';
+                                                const current = JSON.parse(localStorage.getItem(key) || '[]');
+                                                if (!current.includes(event.id)) {
+                                                    localStorage.setItem(key, JSON.stringify([...current, event.id]));
+                                                    alert(`Registered for "${event.title}"!`);
+                                                } else {
+                                                    alert(`You are already registered for "${event.title}".`);
+                                                }
+                                            }}
+                                            className="flex-1 py-4 bg-nature-900 text-white rounded-2xl font-black text-sm flex items-center justify-center gap-2 hover:bg-black transition-all active:scale-95 shadow-xl shadow-nature-900/10"
+                                        >
                                             Register Now <ArrowRight className="h-4 w-4" />
                                         </button>
-                                        <button className="p-4 bg-white border-2 border-gray-100 text-gray-400 rounded-2xl hover:border-nature-500 hover:text-nature-500 transition-all">
+                                        <button
+                                            onClick={() => {
+                                                const shareText = `${event.title} — ${event.location}`;
+                                                if (navigator.share) {
+                                                    navigator.share({ title: event.title, text: shareText, url: window.location.href }).catch(() => {});
+                                                } else if (navigator.clipboard) {
+                                                    navigator.clipboard.writeText(`${shareText} (${window.location.href})`);
+                                                    alert('Event link copied to clipboard!');
+                                                }
+                                            }}
+                                            className="p-4 bg-white border-2 border-gray-100 text-gray-400 rounded-2xl hover:border-nature-500 hover:text-nature-500 transition-all"
+                                        >
                                             <Share2 className="h-5 w-5" />
                                         </button>
                                     </div>

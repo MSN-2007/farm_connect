@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { MessageCircle, Send, ArrowLeft, User, Image as ImageIcon, Clock, CheckCheck } from 'lucide-react';
 import { useAuth } from '../context/auth-context';
+import { apiFetch, getApiUrl } from '../lib/api-config';
 import { cn } from '../lib/utils';
 import io from 'socket.io-client';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+const API_URL = getApiUrl();
 
 const MessagesPage = () => {
     const { user, token } = useAuth();
@@ -21,7 +22,8 @@ const MessagesPage = () => {
         if (!user) return;
 
         const newSocket = io(API_URL, {
-            auth: { token: token || 'placeholder' }
+            withCredentials: true,
+            auth: typeof token === 'string' ? { token } : {}
         });
 
         newSocket.on('connect', () => {
@@ -58,9 +60,7 @@ const MessagesPage = () => {
 
     const fetchConversations = async () => {
         try {
-            const res = await fetch(`${API_URL}/api/conversations`, {
-                credentials: 'include'
-            });
+            const res = await apiFetch('/api/conversations');
             if (res.ok) {
                 const data = await res.json();
                 setConversations(data);
@@ -72,9 +72,7 @@ const MessagesPage = () => {
 
     const fetchMessages = async (conversationId) => {
         try {
-            const res = await fetch(`${API_URL}/api/conversations/${conversationId}/messages`, {
-                credentials: 'include'
-            });
+            const res = await apiFetch(`/api/conversations/${conversationId}/messages`);
             if (res.ok) {
                 const data = await res.json();
                 setMessages(data);
@@ -164,7 +162,7 @@ const MessagesPage = () => {
                             ) : (
                                 conversations.map(conv => {
                                     const otherUser = getOtherParticipant(conv);
-                                    const unread = conv.unreadCount?.get?.(user.id) || 0;
+                                    const unread = conv.unreadCount?.[user?.id] || 0;
 
                                     return (
                                         <button

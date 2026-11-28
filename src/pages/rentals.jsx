@@ -34,6 +34,48 @@ const RentalsPage = () => {
         );
     }
 
+    const [newEquipment, setNewEquipment] = useState({
+        name: '',
+        category: 'Tractor-Medium',
+        dailyRate: '',
+        location: '',
+        phone: '',
+        description: ''
+    });
+
+    const handlePublishEquipment = (e) => {
+        e.preventDefault();
+        if (!newEquipment.name.trim() || !newEquipment.dailyRate || !newEquipment.location.trim()) {
+            alert('Please fill in Equipment Name, Daily Rate, and Location.');
+            return;
+        }
+        const daily = Number(newEquipment.dailyRate) || 1000;
+        const created = {
+            id: Date.now(),
+            name: newEquipment.name.trim(),
+            owner: 'You',
+            category: newEquipment.category,
+            status: 'Available',
+            rating: 5.0,
+            brand: newEquipment.name.trim().split(' ')[0] || 'Farm',
+            model: newEquipment.name.trim(),
+            capacity: 'Standard',
+            fuel: 'Diesel',
+            hourlyRate: Math.round(daily / 7),
+            dailyRate: daily,
+            location: newEquipment.location.trim(),
+            distance: 'Local',
+            phone: newEquipment.phone.trim() || '+91 98765 43210',
+            image: imagePreview || null,
+            imagePlaceholder: !imagePreview,
+            description: newEquipment.description.trim() || 'Farmer-listed equipment available for rent.'
+        };
+        setRentalListings(prev => [created, ...prev]);
+        setNewEquipment({ name: '', category: 'Tractor-Medium', dailyRate: '', location: '', phone: '', description: '' });
+        setImagePreview(null);
+        setShowAddModal(false);
+    };
+
     const [rentalListings, setRentalListings] = useState([
         {
             id: 1,
@@ -378,12 +420,15 @@ const RentalsPage = () => {
                         </div>
 
                         <div className="p-8 overflow-y-auto">
-                            <form className="space-y-6" onSubmit={(e) => e.preventDefault()}>
+                            <form className="space-y-6" onSubmit={handlePublishEquipment}>
                                 {/* Equipment Name */}
                                 <div>
                                     <label className="block text-sm font-bold text-gray-700 mb-2">Equipment Name</label>
                                     <input
                                         type="text"
+                                        required
+                                        value={newEquipment.name}
+                                        onChange={e => setNewEquipment(prev => ({ ...prev, name: e.target.value }))}
                                         placeholder="e.g. John Deere 5050D Tractor"
                                         className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-nature-500 transition-all font-medium"
                                     />
@@ -393,7 +438,11 @@ const RentalsPage = () => {
                                     {/* Category */}
                                     <div>
                                         <label className="block text-sm font-bold text-gray-700 mb-2">Detailed Category</label>
-                                        <select className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-nature-500 transition-all font-medium">
+                                        <select
+                                            value={newEquipment.category}
+                                            onChange={e => setNewEquipment(prev => ({ ...prev, category: e.target.value }))}
+                                            className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-nature-500 transition-all font-medium"
+                                        >
                                             {categories.filter(c => c.id !== 'All').map(cat => (
                                                 <option key={cat.id} value={cat.id}>{cat.name}</option>
                                             ))}
@@ -404,6 +453,9 @@ const RentalsPage = () => {
                                         <label className="block text-sm font-bold text-gray-700 mb-2">Daily Rental Rate (₹)</label>
                                         <input
                                             type="number"
+                                            required
+                                            value={newEquipment.dailyRate}
+                                            onChange={e => setNewEquipment(prev => ({ ...prev, dailyRate: e.target.value }))}
                                             placeholder="e.g. 3500"
                                             className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-nature-500 transition-all font-medium"
                                         />
@@ -416,6 +468,9 @@ const RentalsPage = () => {
                                         <label className="block text-sm font-bold text-gray-700 mb-2">Location (City, State)</label>
                                         <input
                                             type="text"
+                                            required
+                                            value={newEquipment.location}
+                                            onChange={e => setNewEquipment(prev => ({ ...prev, location: e.target.value }))}
                                             placeholder="e.g. Ludhiana, Punjab"
                                             className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-nature-500 transition-all font-medium"
                                         />
@@ -424,6 +479,8 @@ const RentalsPage = () => {
                                         <label className="block text-sm font-bold text-gray-700 mb-2">Phone Number</label>
                                         <input
                                             type="tel"
+                                            value={newEquipment.phone}
+                                            onChange={e => setNewEquipment(prev => ({ ...prev, phone: e.target.value }))}
                                             placeholder="+91 XXXXX XXXXX"
                                             className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-nature-500 transition-all font-medium"
                                         />
@@ -463,14 +520,16 @@ const RentalsPage = () => {
                                     <label className="block text-sm font-bold text-gray-700 mb-2">Detailed Description</label>
                                     <textarea
                                         rows="4"
+                                        value={newEquipment.description}
+                                        onChange={e => setNewEquipment(prev => ({ ...prev, description: e.target.value }))}
                                         placeholder="Tell other farmers about your equipment's condition, age, and available attachments..."
                                         className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-nature-500 transition-all font-medium resize-none"
                                     ></textarea>
                                 </div>
 
                                 <button
+                                    type="submit"
                                     className="w-full py-4 bg-nature-700 text-white rounded-2xl font-bold text-lg hover:bg-nature-800 transition-all shadow-xl active:scale-95 flex items-center justify-center gap-2"
-                                    onClick={() => setShowAddModal(false)}
                                 >
                                     <Sparkles className="h-5 w-5" />
                                     Publish Listing

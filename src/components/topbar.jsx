@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Search, Bell, User, ChevronDown, MessageSquare, HelpCircle, Menu, Sparkles } from 'lucide-react';
 import { cn } from '../lib/utils';
 
@@ -8,19 +8,48 @@ import { useNavigate } from 'react-router-dom';
 const Topbar = ({ onToggleSidebar }) => {
     const { user, logout } = useAuth();
     const navigate = useNavigate();
+    const searchInputRef = useRef(null);
+    const [searchTerm, setSearchTerm] = useState('');
     const [showNotifications, setShowNotifications] = useState(false);
     const [showProfile, setShowProfile] = useState(false);
+    const [notifications, setNotifications] = useState([
+        { id: 1, type: 'price', message: 'Check live mandi prices in Market Finder', time: 'Today', unread: true, path: '/market-prices' },
+        { id: 2, type: 'weather', message: 'Sync your local farm weather forecast', time: 'Today', unread: true, path: '/weather' },
+        { id: 3, type: 'community', message: 'Explore recent posts in the Farmer Community', time: '1d ago', unread: false, path: '/community' },
+    ]);
 
-    const handleLogout = () => {
-        logout();
+    useEffect(() => {
+        const onKeyDown = (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+                e.preventDefault();
+                searchInputRef.current?.focus();
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, []);
+
+    const handleGlobalSearch = (e) => {
+        e.preventDefault();
+        const q = searchTerm.trim().toLowerCase();
+        if (!q) return;
+        if (q.includes('weather') || q.includes('rain')) navigate('/weather');
+        else if (q.includes('price') || q.includes('mandi')) navigate('/market-prices');
+        else if (q.includes('rent') || q.includes('tractor')) navigate('/rentals');
+        else if (q.includes('vet') || q.includes('doctor')) navigate('/vet');
+        else if (q.includes('ai') || q.includes('help') || q.includes('?')) navigate('/ai-assistant');
+        else navigate('/buy-sell');
+        setSearchTerm('');
+    };
+
+    const handleLogout = async () => {
+        await logout();
         navigate('/login');
     };
 
-    const notifications = [
-        { id: 1, type: 'price', message: 'Wheat prices increased by 5%', time: '2h ago', unread: true },
-        { id: 2, type: 'weather', message: 'Heavy rainfall expected tomorrow', time: '4h ago', unread: true },
-        { id: 3, type: 'community', message: 'New comment on your post', time: '1d ago', unread: false },
-    ];
+    const markAllRead = () => {
+        setNotifications(prev => prev.map(n => ({ ...n, unread: false })));
+    };
 
     const unreadCount = notifications.filter(n => n.unread).length;
 
@@ -42,24 +71,30 @@ const Topbar = ({ onToggleSidebar }) => {
                 </div>
             </div>
             {/* Search Bar - Hidden on small mobile */}
-            <div className="flex-1 max-w-2xl hidden sm:block">
+            <form onSubmit={handleGlobalSearch} className="flex-1 max-w-2xl hidden sm:block">
                 <div className="relative">
                     <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
                     <input
+                        ref={searchInputRef}
                         type="text"
-                        placeholder="Search crops, markets, farmers, or ask AI..."
-                        className="w-full pl-12 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-nature-500 focus:bg-white transition-all text-sm"
+                        value={searchTerm}
+                        onChange={(e) => setSearchTerm(e.target.value)}
+                        placeholder="Search crops, markets, weather, rentals, or ask AI..."
+                        className="w-full pl-12 pr-20 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-nature-500 focus:bg-white transition-all text-sm"
                     />
                     <kbd className="absolute right-4 top-1/2 -translate-y-1/2 px-2 py-1 bg-gray-200 text-gray-600 text-xs rounded font-mono">
                         Ctrl K
                     </kbd>
                 </div>
-            </div>
+            </form>
 
             {/* Right Actions */}
             <div className="flex items-center gap-3 ml-6">
                 {/* Help */}
-                <button className="p-2 hover:bg-gray-100 rounded-lg transition-colors relative group">
+                <button
+                    onClick={() => navigate('/ai-assistant')}
+                    className="p-2 hover:bg-gray-100 rounded-lg transition-colors relative group"
+                >
                     <HelpCircle className="h-5 w-5 text-gray-600" />
                     <div className="absolute bottom-full right-0 mb-2 px-2 py-1 bg-gray-900 text-white text-xs rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
                         Help & Support
@@ -67,7 +102,10 @@ const Topbar = ({ onToggleSidebar }) => {
                 </button>
 
                 {/* Messages */}
-                <button className="p-2 hover:bg-gray-100 rounded-lg transition-colors relative group">
+                <button
+                    onClick={() => navigate('/messages')}
+                    className="p-2 hover:bg-gray-100 rounded-lg transition-colors relative group"
+                >
                     <MessageSquare className="h-5 w-5 text-gray-600" />
                     <span className="absolute top-1 right-1 h-2 w-2 bg-green-500 rounded-full border-2 border-white"></span>
                     <div className="absolute bottom-full right-0 mb-2 px-2 py-1 bg-gray-900 text-white text-xs rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
@@ -99,7 +137,10 @@ const Topbar = ({ onToggleSidebar }) => {
                             <div className="absolute right-0 top-full mt-2 w-80 bg-white rounded-xl shadow-xl border border-gray-200 z-50">
                                 <div className="p-4 border-b border-gray-200 flex items-center justify-between">
                                     <h3 className="font-semibold text-gray-900">Notifications</h3>
-                                    <button className="text-xs text-nature-600 font-medium hover:text-nature-700">
+                                    <button
+                                        onClick={markAllRead}
+                                        className="text-xs text-nature-600 font-medium hover:text-nature-700"
+                                    >
                                         Mark all read
                                     </button>
                                 </div>
@@ -107,6 +148,11 @@ const Topbar = ({ onToggleSidebar }) => {
                                     {notifications.map(notif => (
                                         <div
                                             key={notif.id}
+                                            onClick={() => {
+                                                setNotifications(prev => prev.map(n => n.id === notif.id ? { ...n, unread: false } : n));
+                                                setShowNotifications(false);
+                                                if (notif.path) navigate(notif.path);
+                                            }}
                                             className={cn(
                                                 "p-4 border-b border-gray-100 hover:bg-gray-50 cursor-pointer transition-colors",
                                                 notif.unread && "bg-nature-50/30"
@@ -126,8 +172,11 @@ const Topbar = ({ onToggleSidebar }) => {
                                     ))}
                                 </div>
                                 <div className="p-3 text-center border-t border-gray-200">
-                                    <button className="text-sm text-nature-600 font-medium hover:text-nature-700">
-                                        View all notifications
+                                    <button
+                                        onClick={() => { markAllRead(); setShowNotifications(false); }}
+                                        className="text-sm text-nature-600 font-medium hover:text-nature-700"
+                                    >
+                                        Close notifications
                                     </button>
                                 </div>
                             </div>
@@ -173,14 +222,29 @@ const Topbar = ({ onToggleSidebar }) => {
                                             </div>
                                         </div>
                                         <div className="p-2">
-                                            <button className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg transition-colors">
+                                            <button
+                                                onClick={() => { setShowProfile(false); navigate('/profile'); }}
+                                                className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
+                                            >
                                                 My Profile
                                             </button>
-                                            <button className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg transition-colors">
+                                            <button
+                                                onClick={() => { setShowProfile(false); navigate('/buy-sell'); }}
+                                                className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
+                                            >
                                                 My Listings
                                             </button>
-                                            <button className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg transition-colors">
-                                                Settings
+                                            <button
+                                                onClick={() => { setShowProfile(false); navigate('/orders'); }}
+                                                className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
+                                            >
+                                                My Orders
+                                            </button>
+                                            <button
+                                                onClick={() => { setShowProfile(false); navigate('/wishlist'); }}
+                                                className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
+                                            >
+                                                Wishlist
                                             </button>
                                         </div>
                                         <div className="p-2 border-t border-gray-200">

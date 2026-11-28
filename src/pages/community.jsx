@@ -20,9 +20,10 @@ import {
     AlertCircle
 } from 'lucide-react';
 import { cn } from '../lib/utils';
+import { apiFetch, getApiUrl } from '../lib/api-config';
 import SearchBarWithAutocomplete from '../components/search-bar-autocomplete.jsx';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+const API_URL = getApiUrl();
 
 const CommunityPage = () => {
     // Enhanced categories with icons and descriptions
@@ -185,12 +186,19 @@ const CommunityPage = () => {
         }
     };
 
+    const getAuthorName = (author) => {
+        if (!author) return 'Farmer';
+        if (typeof author === 'string') return author;
+        return author.name || 'Farmer';
+    };
+
     // Get search suggestions
     const getSearchSuggestions = () => {
         if (searchQuery.length < 2) return [];
         const suggestions = new Set();
         posts.forEach(post => {
-            if (post.author.toLowerCase().includes(searchQuery.toLowerCase())) suggestions.add(post.author);
+            const authorName = getAuthorName(post.author);
+            if (authorName.toLowerCase().includes(searchQuery.toLowerCase())) suggestions.add(authorName);
             if (post.tags) post.tags.forEach(tag => {
                 if (tag.toLowerCase().includes(searchQuery.toLowerCase())) suggestions.add(tag);
             });
@@ -204,8 +212,8 @@ const CommunityPage = () => {
     const filteredPosts = posts.filter(post => {
         const communityMatch = activeCommunity === 'all' || post.community === activeCommunity;
         const searchMatch = searchQuery === '' ||
-            post.content.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            post.author.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            (post.content || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+            getAuthorName(post.author).toLowerCase().includes(searchQuery.toLowerCase()) ||
             (post.tags && post.tags.some(tag => tag.toLowerCase().includes(searchQuery.toLowerCase())));
         return communityMatch && searchMatch;
     });
@@ -282,6 +290,32 @@ const CommunityPage = () => {
             // Revert on error
             setLikedPosts(prev => ({ ...prev, [postId]: false }));
             setPosts(posts.map(p => p._id === postId ? { ...p, likes: p.likes - 1 } : p));
+        }
+    };
+
+    const [openComments, setOpenComments] = useState({});
+    const [commentDrafts, setCommentDrafts] = useState({});
+
+    const handleAddComment = async (postId) => {
+        const text = (commentDrafts[postId] || '').trim();
+        if (!text) return;
+        try {
+            const res = await apiFetch(`/api/posts/${postId}/comments`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ content: text })
+            });
+            if (res.ok) {
+                const data = await res.json();
+                setPosts(prev => prev.map(p => p._id === postId ? { ...p, comments: data.comments } : p));
+                setCommentDrafts(prev => ({ ...prev, [postId]: '' }));
+            } else {
+                const err = await res.json().catch(() => ({}));
+                alert(err.error || 'Please login to comment.');
+            }
+        } catch (err) {
+            console.error('Comment failed:', err);
+            alert('Failed to post comment.');
         }
     };
 
@@ -462,17 +496,63 @@ const CommunityPage = () => {
                                         )}
                                     >
                                         <ThumbsUp className={cn("h-4 w-4", likedPosts[post._id] && "fill-current")} />
-                                        {post.likes + (likedPosts[post._id] ? 1 : 0)}
+                                        {post.likes || 0}
                                     </button>
-                                    <button className="flex items-center gap-2 text-sm font-medium text-gray-600 hover:text-nature-700 transition-colors">
+                                    <button
+                                        onClick={() => setOpenComments(prev => ({ ...prev, [post._id]: !prev[post._id] }))}
+                                        className="flex items-center gap-2 text-sm font-medium text-gray-600 hover:text-nature-700 transition-colors"
+                                    >
                                         <MessageSquare className="h-4 w-4" />
                                         {post.comments?.length || 0}
                                     </button>
-                                    <button className="flex items-center gap-2 text-sm font-medium text-gray-600 hover:text-nature-700 transition-colors">
+                                    <button
+                                        onClick={() => {
+                                            if (navigator.share) {
+                                                navigator.share({ title: 'FarmConnect Post', text: post.content, url: window.location.href }).catch(() => {});
+                                            } else if (navigator.clipboard) {
+                                                navigator.clipboard.writeText(`${post.content} — ${window.location.href}`);
+                                            }
+                                        }}
+                                        className="flex items-center gap-2 text-sm font-medium text-gray-600 hover:text-nature-700 transition-colors"
+                                    >
                                         <Share2 className="h-4 w-4" />
                                         Share
                                     </button>
                                 </div>
+
+                                {/* Inline Comments Section */}
+                                {openComments[post._id] && (
+                                    <div className="mt-4 pt-4 border-t border-gray-100 space-y-3">
+                                        {Array.isArray(post.comments) && post.comments.length > 0 ? (
+                                            <div className="space-y-2">
+                                                {post.comments.map((c, idx) => (
+                                                    <div key={c._id || idx} className="bg-gray-50 rounded-lg px-3 py-2 text-sm">
+                                                        <span className="font-semibold text-gray-900 mr-2">{c.author || 'Farmer'}</span>
+                                                        <span className="text-gray-700">{c.content}</span>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        ) : (
+                                            <p className="text-xs text-gray-400">No comments yet. Be the first to reply.</p>
+                                        )}
+                                        <div className="flex gap-2">
+                                            <input
+                                                type="text"
+                                                value={commentDrafts[post._id] || ''}
+                                                onChange={(e) => setCommentDrafts(prev => ({ ...prev, [post._id]: e.target.value }))}
+                                                onKeyDown={(e) => e.key === 'Enter' && handleAddComment(post._id)}
+                                                placeholder="Write a comment..."
+                                                className="flex-1 px-3 py-2 text-sm bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-nature-500"
+                                            />
+                                            <button
+                                                onClick={() => handleAddComment(post._id)}
+                                                className="px-4 py-2 bg-nature-700 text-white text-sm font-medium rounded-lg hover:bg-nature-800 transition-colors"
+                                            >
+                                                Reply
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
 
                                 {/* Replies */}
                                 {post.replies && post.replies.length > 0 && (

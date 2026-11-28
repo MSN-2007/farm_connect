@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { smartFetch } from '../lib/api-config';
 import QuickAccessGrid from '../components/quick-access-grid';
 import WeatherWidget from '../components/weather-widget';
@@ -8,6 +9,7 @@ import DailyNewsWidget from '../components/daily-news-widget';
 import { TrendingUp, Users, ShoppingBag, Calendar, Sparkles, BarChart3, AlertTriangle, X, Bell, Cloud, Droplets, Wind } from 'lucide-react';
 
 const HomePage = () => {
+    const navigate = useNavigate();
     const [alerts, setAlerts] = useState([
         {
             id: 1,
@@ -99,7 +101,9 @@ const HomePage = () => {
         const height = 200;
         const padding = 40;
 
-        const getX = (index) => (index / (weatherData.length - 1)) * (width - 2 * padding) + padding;
+        const getX = (index) => weatherData.length > 1
+            ? (index / (weatherData.length - 1)) * (width - 2 * padding) + padding
+            : width / 2;
         const getTempY = (temp) => height - padding - ((temp / maxTemp) * (height - 2 * padding));
         const getRainY = (rain) => height - padding - ((rain / maxRain) * (height - 2 * padding));
 
@@ -355,10 +359,16 @@ const HomePage = () => {
                     Join thousands of farmers who are already using FarmConnect to increase their yields and profits
                 </p>
                 <div className="flex gap-4 justify-center flex-wrap">
-                    <button className="px-6 py-3 bg-white text-nature-700 rounded-lg font-semibold hover:bg-green-50 transition-colors shadow-md">
+                    <button
+                        onClick={() => navigate('/buy-sell')}
+                        className="px-6 py-3 bg-white text-nature-700 rounded-lg font-semibold hover:bg-green-50 transition-colors shadow-md"
+                    >
                         Explore Features
                     </button>
-                    <button className="px-6 py-3 bg-nature-800 text-white rounded-lg font-semibold hover:bg-nature-900 transition-colors border-2 border-white/20">
+                    <button
+                        onClick={() => navigate('/courses')}
+                        className="px-6 py-3 bg-nature-800 text-white rounded-lg font-semibold hover:bg-nature-900 transition-colors border-2 border-white/20"
+                    >
                         Watch Tutorial
                     </button>
                 </div>

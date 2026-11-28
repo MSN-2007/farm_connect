@@ -22,6 +22,10 @@ const ShopsPage = lazy(() => import('./pages/shops'));
 const VetPage = lazy(() => import('./pages/vet'));
 const AIAssistantPage = lazy(() => import('./pages/ai-assistant'));
 const OfflineDataPacks = lazy(() => import('./pages/offline-data-packs'));
+const MessagesPage = lazy(() => import('./pages/messages'));
+const OrdersPage = lazy(() => import('./pages/orders'));
+const ProfilePage = lazy(() => import('./pages/profile'));
+const WishlistPage = lazy(() => import('./pages/wishlist'));
 const TestPage = lazy(() => import('./pages/test'));
 
 // Loading Fallback Component
@@ -57,7 +61,12 @@ const router = createBrowserRouter([
       { path: 'vet', element: <Suspense fallback={<PageLoader />}><VetPage /></Suspense> },
       { path: 'ai-assistant', element: <Suspense fallback={<PageLoader />}><AIAssistantPage /></Suspense> },
       { path: 'offline-data', element: <Suspense fallback={<PageLoader />}><OfflineDataPacks /></Suspense> },
-      { path: 'test', element: <Suspense fallback={<PageLoader />}><TestPage /></Suspense> },
+      { path: 'messages', element: <Suspense fallback={<PageLoader />}><MessagesPage /></Suspense> },
+      { path: 'orders', element: <Suspense fallback={<PageLoader />}><OrdersPage /></Suspense> },
+      { path: 'wishlist', element: <Suspense fallback={<PageLoader />}><WishlistPage /></Suspense> },
+      { path: 'profile', element: <Suspense fallback={<PageLoader />}><ProfilePage /></Suspense> },
+      { path: 'profile/:userId', element: <Suspense fallback={<PageLoader />}><ProfilePage /></Suspense> },
+      ...(import.meta.env.DEV ? [{ path: 'test', element: <Suspense fallback={<PageLoader />}><TestPage /></Suspense> }] : []),
     ],
   },
 ]);

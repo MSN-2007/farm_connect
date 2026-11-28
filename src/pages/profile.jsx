@@ -3,12 +3,12 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { User, Star, Package, MapPin, Calendar, Shield, Award, MessageCircle } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { useAuth } from '../context/auth-context';
-
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+import { apiFetch } from '../lib/api-config';
 
 const UserProfilePage = () => {
-    const { userId } = useParams();
+    const { userId: paramUserId } = useParams();
     const { user: currentUser } = useAuth();
+    const userId = paramUserId || currentUser?.id;
     const navigate = useNavigate();
     const [profile, setProfile] = useState(null);
     const [reviews, setReviews] = useState([]);
@@ -16,13 +16,17 @@ const UserProfilePage = () => {
     const [showReviewModal, setShowReviewModal] = useState(false);
 
     useEffect(() => {
+        if (!userId) {
+            setLoading(false);
+            return;
+        }
         fetchProfile();
         fetchReviews();
     }, [userId]);
 
     const fetchProfile = async () => {
         try {
-            const res = await fetch(`${API_URL}/api/users/${userId}/profile`);
+            const res = await apiFetch(`/api/users/${userId}/profile`);
             if (res.ok) {
                 const data = await res.json();
                 setProfile(data);
@@ -286,9 +290,8 @@ const ReviewModal = ({ userId, onClose, onSubmit }) => {
 
         setSubmitting(true);
         try {
-            const res = await fetch(`${API_URL}/api/reviews`, {
+            const res = await apiFetch('/api/reviews', {
                 method: 'POST',
-                credentials: 'include',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     seller: userId,

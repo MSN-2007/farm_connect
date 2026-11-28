@@ -9,9 +9,9 @@ const HelpWidget = () => {
     const helpOptions = [
         {
             icon: Phone,
-            title: 'Call Support',
-            description: 'Talk to our team',
-            action: 'tel:1800-XXX-XXXX',
+            title: 'Kisan Call Centre',
+            description: 'Toll-free farmer helpline',
+            action: 'tel:18001801551',
             color: 'bg-green-500',
             external: true
         },
@@ -31,9 +31,9 @@ const HelpWidget = () => {
         },
         {
             icon: Book,
-            title: 'Read Guide',
-            description: 'Step-by-step help',
-            action: '#',
+            title: 'AI Farming Guide',
+            description: 'Step-by-step AI help',
+            action: '/ai-assistant',
             color: 'bg-amber-500'
         }
     ];

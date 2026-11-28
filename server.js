@@ -44,7 +44,7 @@ const allowedOrigins = process.env.NODE_ENV === 'production'
         /^https:\/\/.*\.onrender\.com$/, // Allow Render backend
         /^https:\/\/.*\.pages\.dev$/     // Allow Cloudflare Pages
     ]
-    : ['http://localhost:5173', 'http://localhost:4173', 'http://localhost:5174', 'http://localhost:5175'];
+    : [/^http:\/\/localhost:\d+$/, /^http:\/\/127\.0\.0\.1:\d+$/];
 
 const io = new Server(httpServer, {
     cors: {
@@ -137,8 +137,8 @@ if (process.env.NODE_ENV === 'production') {
 // Strict CORS
 app.use(cors({
     origin: allowedOrigins,
-    methods: ['GET', 'POST', 'PUT', 'DELETE'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token'],
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token', 'X-Demo-Mode'],
     credentials: true,
 }));
 
@@ -211,7 +211,7 @@ const authenticateToken = (req, res, next) => {
 
     // 🔬 Development Bypass: Allow demo mode for testing UI without DB
     if (!token && req.headers['x-demo-mode'] === 'true') {
-        req.user = { id: 'demo-123', role: 'farmer' };
+        req.user = { id: '000000000000000000000123', role: 'farmer' };
         return next();
     }
 
@@ -772,6 +772,29 @@ app.post('/api/posts/:id/like', authenticateToken, async (req, res) => {
         res.json({ success: true, likes: post.likes });
     } catch (error) {
         res.status(500).json({ error: 'Like failed' });
+    }
+});
+
+app.post('/api/posts/:id/comments', authenticateToken, async (req, res) => {
+    try {
+        const content = typeof req.body?.content === 'string' ? req.body.content.trim() : '';
+        if (!content || content.length > 1000) {
+            return res.status(400).json({ error: 'Comment must be between 1 and 1000 characters' });
+        }
+        let authorName = 'Farmer';
+        try {
+            const dbUser = await User.findById(req.user.id).select('name');
+            if (dbUser?.name) authorName = dbUser.name;
+        } catch {}
+        const post = await Post.findByIdAndUpdate(
+            req.params.id,
+            { $push: { comments: { author: authorName, content, createdAt: new Date() } } },
+            { new: true }
+        );
+        if (!post) return res.status(404).json({ error: 'Post not found' });
+        res.json({ success: true, comments: post.comments });
+    } catch (error) {
+        res.status(500).json({ error: 'Failed to add comment' });
     }
 });
 
@@ -1371,8 +1394,12 @@ app.post('/api/conversations/:conversationId/messages', authenticateToken, messa
 const connectedUsers = new Map(); // userId -> socketId
 
 io.on('connection', (socket) => {
-    // Authenticate socket connection
-    const token = socket.handshake.auth.token;
+    // Authenticate socket connection (supports httpOnly cookie or explicit auth token)
+    const rawCookie = socket.handshake.headers?.cookie || '';
+    const cookieMatch = rawCookie.match(/(?:^|;\s*)farmcon_token=([^;]+)/);
+    const cookieToken = cookieMatch ? decodeURIComponent(cookieMatch[1]) : null;
+    const authToken = typeof socket.handshake.auth?.token === 'string' && socket.handshake.auth.token !== 'placeholder' ? socket.handshake.auth.token : null;
+    const token = cookieToken || authToken;
     if (!token) {
         socket.disconnect();
         return;

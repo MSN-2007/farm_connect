@@ -1,17 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import {
-    ChevronDown, ArrowUpRight, ArrowRight, MapPin, Search,
-    BarChart2, Navigation, Phone, ExternalLink, RefreshCw, AlertCircle
+    MapPin, Search, BarChart2, Navigation, RefreshCw, AlertCircle
 } from 'lucide-react';
 import { smartFetch } from '../lib/api-config';
 
 const MarketPricesPage = () => {
     const [selectedCrop, setSelectedCrop] = useState('Wheat');
     const [userLocation, setUserLocation] = useState(null);
-    const [status, setStatus] = useState('locating'); // locating, loading_data, ready, error
+    const [status, setStatus] = useState('locating'); // locating, loading_data, ready, unavailable, error
     const [nearbyMarkets, setNearbyMarkets] = useState([]);
     const [marketMeta, setMarketMeta] = useState({ source: '', fetchedAt: '', reason: '' });
     const [district, setDistrict] = useState('');
+    const [districtInput, setDistrictInput] = useState('');
     const [state, setState] = useState('');
 
     const crops = [
@@ -29,16 +29,14 @@ const MarketPricesPage = () => {
         const timeoutId = setTimeout(() => {
             console.warn("GPS Timeout - Using fallback");
             useFallbackLocation();
-        }, 8000); // 8 second timeout
+        }, 8000);
 
         function useFallbackLocation() {
             clearTimeout(timeoutId);
-            if (status === 'ready') return; // Don't override if already loaded
-            console.log("📍 Using fallback location: Zaheerabad");
             setUserLocation({ lat: 17.65, lng: 77.61 });
             setDistrict('Zaheerabad');
             setState('Telangana');
-            fetchMarketData('Zaheerabad');
+            fetchMarketData('Zaheerabad', selectedCrop);
         }
 
         navigator.geolocation.getCurrentPosition(
@@ -57,12 +55,12 @@ const MarketPricesPage = () => {
 
                     setDistrict(detectedDistrict);
                     setState(detectedState);
-                    fetchMarketData(detectedDistrict);
+                    fetchMarketData(detectedDistrict, selectedCrop);
                 } catch (e) {
                     useFallbackLocation();
                 }
             },
-            (err) => {
+            () => {
                 useFallbackLocation();
             },
             { timeout: 10000 }
@@ -72,11 +70,11 @@ const MarketPricesPage = () => {
     }, []);
 
     // 2. Fetch Market Data (real Agmarknet data via backend; no generated fallback)
-    const fetchMarketData = async (dist) => {
+    const fetchMarketData = async (dist, crop = selectedCrop) => {
         try {
             setStatus('loading_data');
 
-            const data = await smartFetch('market', { district: dist, crop: selectedCrop });
+            const data = await smartFetch('market', { district: dist, crop });
 
             if (data && data.status === 'ok' && Array.isArray(data.prices) && data.prices.length > 0) {
                 setNearbyMarkets(data.prices);
@@ -87,7 +85,7 @@ const MarketPricesPage = () => {
                 setMarketMeta({
                     source: data?.source || '',
                     fetchedAt: data?.fetchedAt || '',
-                    reason: data?.reason || 'No response from market data service'
+                    reason: data?.reason || data?.error || 'No response from market data service'
                 });
                 setStatus('unavailable');
             }
@@ -99,12 +97,21 @@ const MarketPricesPage = () => {
         }
     };
 
-    // Refetch when crop changes
+    // Refetch when crop changes (even if previous fetch was unavailable)
     useEffect(() => {
-        if (status === 'ready' && district) {
-            fetchMarketData(district);
+        if (district && status !== 'locating') {
+            fetchMarketData(district, selectedCrop);
         }
     }, [selectedCrop]);
+
+    const handleDistrictSearch = (e) => {
+        e.preventDefault();
+        const trimmed = districtInput.trim();
+        if (!trimmed) return;
+        setDistrict(trimmed);
+        setState('Custom Search');
+        fetchMarketData(trimmed, selectedCrop);
+    };
 
     // Google Maps search for the mandi (Agmarknet gives no coordinates)
     const openDirections = (market) => {
@@ -120,20 +127,39 @@ const MarketPricesPage = () => {
                     <h1 className="text-3xl font-bold text-nature-900 mb-2">Smart Market Finder</h1>
                     <p className="text-gray-600 flex items-center gap-2">
                         <MapPin className="h-4 w-4 text-nature-600" />
-                        {status === 'locating' ? 'Locating you...' : `Markets near ${district}, ${state}`}
+                        {status === 'locating' ? 'Locating you...' : `Markets near ${district}${state ? `, ${state}` : ''}`}
                     </p>
                 </div>
 
-                {/* Crop Selector */}
-                <div className="bg-white px-4 py-2 rounded-xl border border-gray-200 shadow-sm flex items-center gap-3">
-                    <span className="text-gray-500 font-bold text-sm uppercase">Crop:</span>
-                    <select
-                        value={selectedCrop}
-                        onChange={e => setSelectedCrop(e.target.value)}
-                        className="font-black text-nature-800 bg-transparent outline-none cursor-pointer"
-                    >
-                        {crops.map(c => <option key={c} value={c}>{c}</option>)}
-                    </select>
+                {/* Controls: District Search & Crop Selector */}
+                <div className="flex flex-wrap items-center gap-3">
+                    <form onSubmit={handleDistrictSearch} className="bg-white px-3 py-2 rounded-xl border border-gray-200 shadow-sm flex items-center gap-2">
+                        <Search className="h-4 w-4 text-gray-400" />
+                        <input
+                            type="text"
+                            value={districtInput}
+                            onChange={e => setDistrictInput(e.target.value)}
+                            placeholder="Search district (e.g. Pune)"
+                            className="text-sm font-bold text-gray-800 bg-transparent outline-none w-44"
+                        />
+                        <button
+                            type="submit"
+                            className="px-3 py-1 bg-nature-700 hover:bg-nature-800 text-white rounded-lg text-xs font-bold transition-colors"
+                        >
+                            Search
+                        </button>
+                    </form>
+
+                    <div className="bg-white px-4 py-2 rounded-xl border border-gray-200 shadow-sm flex items-center gap-3">
+                        <span className="text-gray-500 font-bold text-sm uppercase">Crop:</span>
+                        <select
+                            value={selectedCrop}
+                            onChange={e => setSelectedCrop(e.target.value)}
+                            className="font-black text-nature-800 bg-transparent outline-none cursor-pointer"
+                        >
+                            {crops.map(c => <option key={c} value={c}>{c}</option>)}
+                        </select>
+                    </div>
                 </div>
             </div>
 
@@ -153,10 +179,21 @@ const MarketPricesPage = () => {
             )}
 
             {(status === 'unavailable' || status === 'error') && (
-                <div className="py-20 text-center bg-gray-50 rounded-3xl">
-                    <AlertCircle className="h-12 w-12 text-gray-300 mx-auto mb-4" />
-                    <p className="text-gray-700 font-bold">Live mandi prices are unavailable right now</p>
-                    {marketMeta.reason && <p className="text-gray-500 text-sm mt-2">Reason: {marketMeta.reason}</p>}
+                <div className="py-16 px-6 text-center bg-gray-50 rounded-3xl space-y-3">
+                    <AlertCircle className="h-12 w-12 text-amber-400 mx-auto" />
+                    <p className="text-gray-800 font-bold text-lg">Live mandi prices are unavailable right now</p>
+                    {marketMeta.reason && <p className="text-gray-500 text-sm">Reason: {marketMeta.reason}</p>}
+                    <p className="text-xs text-gray-400 max-w-md mx-auto">
+                        Try searching another district or crop above, or ensure <code>DATA_GOV_IN_API_KEY</code> and <code>AGMARKNET_RESOURCE_ID</code> are set on the backend.
+                    </p>
+                    {district && (
+                        <button
+                            onClick={() => fetchMarketData(district, selectedCrop)}
+                            className="inline-flex items-center gap-2 px-5 py-2.5 bg-nature-700 hover:bg-nature-800 text-white rounded-xl font-bold text-sm transition-colors"
+                        >
+                            <RefreshCw className="h-4 w-4" /> Retry
+                        </button>
+                    )}
                 </div>
             )}
 

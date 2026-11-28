@@ -93,13 +93,14 @@ const AIAssistantPage = () => {
 
     useEffect(scrollToBottom, [messages]);
 
-    const handleSend = async () => {
-        if (!inputText.trim()) return;
+    const handleSend = async (overrideText = null) => {
+        const textToSend = (typeof overrideText === 'string' ? overrideText : inputText).trim();
+        if (!textToSend) return;
 
         const userMsg = {
             id: Date.now(),
             type: 'user',
-            text: inputText,
+            text: textToSend,
             timestamp: new Date()
         };
 
@@ -402,9 +403,18 @@ const AIAssistantPage = () => {
                                     </button>
 
                                     <button
+                                        onClick={() => {
+                                            if (isSpeaking) {
+                                                window.speechSynthesis?.cancel();
+                                                setIsSpeaking(false);
+                                            } else {
+                                                const lastAi = [...messages].reverse().find(m => m.type === 'ai');
+                                                if (lastAi) speak(lastAi.text);
+                                            }
+                                        }}
                                         className={cn(
                                             "p-4 rounded-full transition-all",
-                                            isSpeaking ? "bg-amber-100 text-amber-700" : "bg-gray-100 text-gray-400"
+                                            isSpeaking ? "bg-amber-100 text-amber-700" : "bg-gray-100 text-gray-400 hover:bg-gray-200"
                                         )}
                                     >
                                         <Volume2 className={cn("h-8 w-8", isSpeaking && "animate-bounce")} />
@@ -430,7 +440,7 @@ const AIAssistantPage = () => {
                             ].map((s, i) => (
                                 <button
                                     key={i}
-                                    onClick={() => { setInputText(s); setTimeout(handleSend, 100); }}
+                                    onClick={() => handleSend(s)}
                                     className="px-6 py-3 bg-white border border-gray-100 rounded-2xl text-xs font-black text-gray-500 hover:border-nature-700 hover:text-nature-700 whitespace-nowrap transition-all shadow-sm"
                                 >
                                     {s}

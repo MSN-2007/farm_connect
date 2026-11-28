@@ -1,9 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Heart, X, Phone, MessageCircle, MapPin, TrendingUp, Trash2, Bell, BellOff } from 'lucide-react';
 import { useAuth } from '../context/auth-context';
+import { apiFetch } from '../lib/api-config';
 import { cn } from '../lib/utils';
-
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 
 const WishlistPage = () => {
     const { user } = useAuth();
@@ -17,9 +16,7 @@ const WishlistPage = () => {
 
     const fetchWishlist = async () => {
         try {
-            const res = await fetch(`${API_URL}/api/wishlist`, {
-                credentials: 'include'
-            });
+            const res = await apiFetch('/api/wishlist');
             if (res.ok) {
                 const data = await res.json();
                 setWishlist(data);
@@ -45,9 +42,8 @@ const WishlistPage = () => {
 
     const removeFromWishlist = async (listingId) => {
         try {
-            const res = await fetch(`${API_URL}/api/wishlist/${listingId}`, {
-                method: 'DELETE',
-                credentials: 'include'
+            const res = await apiFetch(`/api/wishlist/${listingId}`, {
+                method: 'DELETE'
             });
             if (res.ok) {
                 setWishlist(wishlist.filter(item => item.listing._id !== listingId));

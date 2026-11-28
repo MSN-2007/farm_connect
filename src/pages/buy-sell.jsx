@@ -1,14 +1,25 @@
 import React, { useState, useEffect } from 'react';
-import { Search, MapPin, Phone, MessageCircle, Plus, TrendingUp, TrendingDown, X, Upload, Image as ImageIcon, Sparkles, Heart, SlidersHorizontal, Star } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Search, MapPin, Phone, MessageCircle, Plus, TrendingUp, TrendingDown, X, Upload, Image as ImageIcon, Sparkles, Heart, SlidersHorizontal, Star, ShoppingBag } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { useAuth } from '../context/auth-context';
+import { apiFetch } from '../lib/api-config';
 import { calculateDistance, formatDistance, getUserLocation } from '../lib/distance';
-
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 
 const BuySellPage = () => {
     const { user } = useAuth();
+    const navigate = useNavigate();
     const [activeTab, setActiveTab] = useState('available');
+    const [orderListing, setOrderListing] = useState(null);
+    const [orderSubmitting, setOrderSubmitting] = useState(false);
+    const [orderForm, setOrderForm] = useState({
+        quantity: 1,
+        deliveryAddress: '',
+        deliveryPhone: '',
+        deliveryMethod: 'delivery',
+        paymentMethod: 'cod',
+        notes: ''
+    });
     const [selectedCategory, setSelectedCategory] = useState('All Categories');
     const [selectedState, setSelectedState] = useState('All States');
     const [searchQuery, setSearchQuery] = useState('');
@@ -63,13 +74,19 @@ const BuySellPage = () => {
         { crop: 'Onion', price: 35, trend: 'up', change: 15 }
     ];
 
+    const getSellerName = (seller) => {
+        if (!seller) return 'Farmer';
+        if (typeof seller === 'string') return seller;
+        return seller.name || seller.phone || 'Farmer';
+    };
+
     // Search suggestions
     const searchSuggestions = searchQuery.length >= 2
         ? produceListings
             .filter(item =>
-                item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                item.seller.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                item.location.toLowerCase().includes(searchQuery.toLowerCase())
+                (item.name || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+                getSellerName(item.seller).toLowerCase().includes(searchQuery.toLowerCase()) ||
+                (item.location || '').toLowerCase().includes(searchQuery.toLowerCase())
             )
             .map(item => item.name)
             .filter((value, index, self) => self.indexOf(value) === index)
@@ -119,12 +136,37 @@ const BuySellPage = () => {
         setAdditionalImages(prev => prev.filter((_, i) => i !== index));
     };
 
-    // Fetch user location on mount
+    // Fetch user location, listings, and wishlist on mount
     useEffect(() => {
         getUserLocation()
             .then(loc => setUserLocation(loc))
-            .catch(() => { }); // Silent fail if location not available
+            .catch(() => { });
+
+        const loadListings = async () => {
+            try {
+                const res = await apiFetch('/api/listings');
+                if (res.ok) {
+                    const data = await res.json();
+                    if (Array.isArray(data)) setProduceListings(data);
+                }
+            } catch (err) {
+                console.error('Failed to fetch listings:', err);
+            }
+        };
+        loadListings();
     }, []);
+
+    useEffect(() => {
+        if (!user) return;
+        apiFetch('/api/wishlist')
+            .then(res => (res.ok ? res.json() : []))
+            .then(items => {
+                if (Array.isArray(items)) {
+                    setWishlistItems(new Set(items.map(w => w.listing?._id || w.listing).filter(Boolean)));
+                }
+            })
+            .catch(() => { });
+    }, [user]);
 
     // Handle add listing
     const handleAddListing = async () => {
@@ -151,9 +193,8 @@ const BuySellPage = () => {
         }
 
         try {
-            const res = await fetch(`${API_URL}/api/listings`, {
+            const res = await apiFetch('/api/listings', {
                 method: 'POST',
-                credentials: 'include',  // Send httpOnly cookie
                 body: formData
             });
 
@@ -192,11 +233,76 @@ const BuySellPage = () => {
         window.location.href = `tel:${phone}`;
     };
 
-    // Handle message button
-    const handleMessage = (phone) => {
-        // Try WhatsApp first, fallback to SMS
+    // Handle message button (in-app chat if seller ID available, else WhatsApp)
+    const handleMessage = async (itemOrPhone) => {
+        if (typeof itemOrPhone === 'object' && itemOrPhone) {
+            const sellerId = typeof itemOrPhone.seller === 'object' ? itemOrPhone.seller?._id : itemOrPhone.seller;
+            if (user && sellerId && /^[0-9a-fA-F]{24}$/.test(String(sellerId))) {
+                try {
+                    const res = await apiFetch('/api/conversations', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ recipientId: sellerId, listingId: itemOrPhone._id || itemOrPhone.id })
+                    });
+                    if (res.ok) {
+                        navigate('/messages');
+                        return;
+                    }
+                } catch (e) {
+                    console.error('Failed to start conversation:', e);
+                }
+            }
+            const phone = itemOrPhone.phone || '';
+            if (phone) {
+                const message = encodeURIComponent(`Hi, I am interested in your ${itemOrPhone.name} listing on FarmConnect.`);
+                window.location.href = `https://wa.me/${phone.replace(/[^0-9]/g, '')}?text=${message}`;
+            } else {
+                navigate('/messages');
+            }
+            return;
+        }
         const message = encodeURIComponent('Hi, I am interested in your listing on FarmConnect.');
-        window.location.href = `https://wa.me/${phone.replace(/[^0-9]/g, '')}?text=${message}`;
+        window.location.href = `https://wa.me/${String(itemOrPhone).replace(/[^0-9]/g, '')}?text=${message}`;
+    };
+
+    const handlePlaceOrder = async (e) => {
+        e.preventDefault();
+        if (!user) {
+            alert('Please login to place an order.');
+            navigate('/login');
+            return;
+        }
+        if (!orderListing) return;
+        setOrderSubmitting(true);
+        try {
+            const res = await apiFetch('/api/orders', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    listing: orderListing._id || orderListing.id,
+                    quantity: Number(orderForm.quantity) || 1,
+                    deliveryAddress: orderForm.deliveryAddress.trim(),
+                    deliveryPhone: orderForm.deliveryPhone.trim(),
+                    deliveryMethod: orderForm.deliveryMethod,
+                    paymentMethod: orderForm.paymentMethod,
+                    notes: orderForm.notes.trim()
+                })
+            });
+            if (res.ok) {
+                setOrderListing(null);
+                setOrderForm({ quantity: 1, deliveryAddress: '', deliveryPhone: '', deliveryMethod: 'delivery', paymentMethod: 'cod', notes: '' });
+                alert('Order placed successfully!');
+                navigate('/orders');
+            } else {
+                const err = await res.json().catch(() => ({}));
+                alert(err.error || err.errors?.[0]?.msg || 'Failed to place order. Please check your details.');
+            }
+        } catch (err) {
+            console.error('Place order failed:', err);
+            alert('Failed to place order.');
+        } finally {
+            setOrderSubmitting(false);
+        }
     };
 
     const filteredListings = produceListings.filter(item => {
@@ -204,9 +310,9 @@ const BuySellPage = () => {
         const stateMatch = selectedState === 'All States' || item.state === selectedState;
         const priceMatch = item.price >= priceRange[0] && item.price <= priceRange[1];
         const searchMatch = searchQuery === '' ||
-            item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            item.seller.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            item.location.toLowerCase().includes(searchQuery.toLowerCase());
+            (item.name || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+            getSellerName(item.seller).toLowerCase().includes(searchQuery.toLowerCase()) ||
+            (item.location || '').toLowerCase().includes(searchQuery.toLowerCase());
         return categoryMatch && stateMatch && priceMatch && searchMatch;
     });
 
@@ -234,22 +340,22 @@ const BuySellPage = () => {
 
         try {
             if (isInWishlist) {
-                await fetch(`${API_URL}/api/wishlist/${listingId}`, {
-                    method: 'DELETE',
-                    credentials: 'include'
+                const res = await apiFetch(`/api/wishlist/${listingId}`, {
+                    method: 'DELETE'
                 });
+                if (!res.ok) throw new Error('Failed to remove from wishlist');
                 setWishlistItems(prev => {
                     const newSet = new Set(prev);
                     newSet.delete(listingId);
                     return newSet;
                 });
             } else {
-                await fetch(`${API_URL}/api/wishlist/${listingId}`, {
+                const res = await apiFetch(`/api/wishlist/${listingId}`, {
                     method: 'POST',
-                    credentials: 'include',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ notifyOnPriceDrop: true })
                 });
+                if (!res.ok) throw new Error('Failed to add to wishlist');
                 setWishlistItems(prev => new Set([...prev, listingId]));
             }
         } catch (error) {
@@ -429,17 +535,19 @@ const BuySellPage = () => {
                                     <p className="text-gray-400 text-sm">Try adjusting your filters</p>
                                 </div>
                             ) : (
-                                sortedListings.map(item => (
-                                    <div key={item.id} className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 hover:shadow-md transition-shadow relative">
+                                sortedListings.map(item => {
+                                    const itemId = item._id || item.id;
+                                    return (
+                                    <div key={itemId} className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 hover:shadow-md transition-shadow relative">
                                         {/* Wishlist Heart Button */}
                                         <button
-                                            onClick={() => toggleWishlist(item.id)}
+                                            onClick={() => toggleWishlist(itemId)}
                                             className="absolute top-4 right-4 p-2 rounded-full bg-white shadow-md hover:shadow-lg transition-all z-10"
                                         >
                                             <Heart
                                                 className={cn(
                                                     "h-5 w-5 transition-colors",
-                                                    wishlistItems.has(item.id)
+                                                    wishlistItems.has(itemId)
                                                         ? "fill-red-500 text-red-500"
                                                         : "text-gray-400 hover:text-red-500"
                                                 )}
@@ -462,7 +570,7 @@ const BuySellPage = () => {
                                                     )}
                                                 </div>
                                                 <p className="text-sm text-gray-600 mb-1">
-                                                    Seller: {item.seller}
+                                                    Seller: {getSellerName(item.seller)}
                                                     {item.sellerId && sellerRatings[item.sellerId] > 0 && (
                                                         <span className="ml-2 inline-flex items-center gap-1 text-yellow-600">
                                                             <Star className="h-3 w-3 fill-yellow-400" />
@@ -498,7 +606,18 @@ const BuySellPage = () => {
                                                 <span className="text-sm font-medium text-gray-600">{item.quantity}</span>
                                                 <span className="text-xs bg-gray-100 text-gray-700 px-2.5 py-1 rounded-full">{item.category}</span>
                                             </div>
-                                            <div className="flex items-center gap-2">
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <button
+                                                    onClick={() => {
+                                                        if (!user) { alert('Please login to place an order.'); navigate('/login'); return; }
+                                                        setOrderListing(item);
+                                                        setOrderForm(prev => ({ ...prev, deliveryPhone: user.phone || prev.deliveryPhone }));
+                                                    }}
+                                                    className="flex items-center gap-2 px-4 py-2 bg-nature-700 text-white rounded-lg text-sm font-medium hover:bg-nature-800 transition-colors"
+                                                >
+                                                    <ShoppingBag className="h-4 w-4" />
+                                                    Order
+                                                </button>
                                                 <button
                                                     onClick={() => handleCall(item.phone)}
                                                     className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg text-sm font-medium hover:bg-green-700 transition-colors"
@@ -507,16 +626,17 @@ const BuySellPage = () => {
                                                     Call
                                                 </button>
                                                 <button
-                                                    onClick={() => handleMessage(item.phone)}
+                                                    onClick={() => handleMessage(item)}
                                                     className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors"
                                                 >
                                                     <MessageCircle className="h-4 w-4" />
-                                                    Message
+                                                    Chat
                                                 </button>
                                             </div>
                                         </div>
                                     </div>
-                                ))
+                                    );
+                                })
                             )}
                         </div>
                     )}
@@ -784,6 +904,105 @@ const BuySellPage = () => {
                                 </button>
                             </div>
                         </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Place Order Modal */}
+            {orderListing && (
+                <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+                    <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+                        <div className="flex items-center justify-between border-b pb-3">
+                            <div>
+                                <h3 className="text-xl font-bold text-gray-900">Place Order</h3>
+                                <p className="text-sm text-gray-500">{orderListing.name} · ₹{orderListing.price}/{orderListing.unit || 'kg'}</p>
+                            </div>
+                            <button onClick={() => setOrderListing(null)} className="p-1 hover:bg-gray-100 rounded-lg">
+                                <X className="h-5 w-5 text-gray-500" />
+                            </button>
+                        </div>
+
+                        <form onSubmit={handlePlaceOrder} className="space-y-4">
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 mb-1">Quantity ({orderListing.unit || 'kg'})</label>
+                                <input
+                                    type="number"
+                                    min="1"
+                                    max="10000"
+                                    required
+                                    value={orderForm.quantity}
+                                    onChange={e => setOrderForm(prev => ({ ...prev, quantity: e.target.value }))}
+                                    className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 mb-1">Delivery Address</label>
+                                <input
+                                    type="text"
+                                    required
+                                    placeholder="Village, District, State, PIN"
+                                    value={orderForm.deliveryAddress}
+                                    onChange={e => setOrderForm(prev => ({ ...prev, deliveryAddress: e.target.value }))}
+                                    className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 mb-1">Contact Phone</label>
+                                <input
+                                    type="tel"
+                                    required
+                                    placeholder="10-digit mobile number"
+                                    value={orderForm.deliveryPhone}
+                                    onChange={e => setOrderForm(prev => ({ ...prev, deliveryPhone: e.target.value }))}
+                                    className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm"
+                                />
+                            </div>
+                            <div className="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-1">Delivery Method</label>
+                                    <select
+                                        value={orderForm.deliveryMethod}
+                                        onChange={e => setOrderForm(prev => ({ ...prev, deliveryMethod: e.target.value }))}
+                                        className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm"
+                                    >
+                                        <option value="delivery">Home / Farm Delivery</option>
+                                        <option value="pickup">Self Pickup</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-1">Payment</label>
+                                    <select
+                                        value={orderForm.paymentMethod}
+                                        onChange={e => setOrderForm(prev => ({ ...prev, paymentMethod: e.target.value }))}
+                                        className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm"
+                                    >
+                                        <option value="cod">Cash on Delivery</option>
+                                        <option value="advance">Advance</option>
+                                        <option value="online">Online</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div className="bg-nature-50 p-3 rounded-lg flex justify-between items-center text-sm font-bold text-nature-900">
+                                <span>Estimated Total</span>
+                                <span>₹{((Number(orderForm.quantity) || 1) * (Number(orderListing.price) || 0)).toLocaleString()}</span>
+                            </div>
+                            <div className="flex gap-3 pt-2">
+                                <button
+                                    type="button"
+                                    onClick={() => setOrderListing(null)}
+                                    className="flex-1 px-4 py-2.5 border border-gray-200 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-50"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={orderSubmitting}
+                                    className="flex-1 px-4 py-2.5 bg-nature-700 text-white rounded-lg text-sm font-medium hover:bg-nature-800 disabled:opacity-50"
+                                >
+                                    {orderSubmitting ? 'Placing...' : 'Confirm Order'}
+                                </button>
+                            </div>
+                        </form>
                     </div>
                 </div>
             )}

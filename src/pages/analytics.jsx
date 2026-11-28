@@ -67,7 +67,7 @@ const AnalyticsPage = () => {
             // Save to Backend
             const savedMetric = await smartFetch('analytics', newMetricPayload, 'POST');
 
-            if (savedMetric) {
+            if (savedMetric && !savedMetric.error) {
                 setMetrics(prev => [...prev, savedMetric]);
                 setFormData({
                     date: new Date().toISOString().split('T')[0],
@@ -78,6 +78,8 @@ const AnalyticsPage = () => {
                     expenses: ''
                 });
                 setShowAddMetricModal(false);
+            } else {
+                alert(savedMetric?.error || "Failed to save metric. Please make sure you are logged in.");
             }
         } catch (error) {
             alert("Failed to save metric. Please try again.");
@@ -619,7 +621,10 @@ const AnalyticsPage = () => {
 
                                 {/* Download Report Button */}
                                 <div className="flex justify-center">
-                                    <button className="px-6 py-3 bg-nature-700 text-white rounded-lg font-medium hover:bg-nature-800 transition-colors flex items-center gap-2">
+                                    <button
+                                        onClick={() => window.print()}
+                                        className="px-6 py-3 bg-nature-700 text-white rounded-lg font-medium hover:bg-nature-800 transition-colors flex items-center gap-2"
+                                    >
                                         <FileText className="h-5 w-5" />
                                         Download Detailed Report (PDF)
                                     </button>

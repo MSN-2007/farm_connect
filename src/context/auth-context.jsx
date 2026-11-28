@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
+const DEMO_USER_ID = '000000000000000000000123';
 const AuthContext = createContext(null);
 
 export const AuthProvider = ({ children }) => {
@@ -20,6 +21,14 @@ export const AuthProvider = ({ children }) => {
                     const data = await res.json();
                     setUser(data.user);
                     setToken(true); // Token exists in httpOnly cookie
+                } else if (localStorage.getItem('farmcon_demo_mode') === 'true') {
+                    setUser({
+                        id: DEMO_USER_ID,
+                        name: 'Demo Farmer',
+                        phone: '9999999999',
+                        role: 'farmer'
+                    });
+                    setToken('demo-token');
                 }
             } catch (error) {
                 // Not authenticated, silent fail
@@ -106,14 +115,17 @@ export const AuthProvider = ({ children }) => {
 
     const logout = async () => {
         try {
+            const csrfToken = await getCsrfToken();
             // Call backend to clear cookie
             await fetch(`${API_URL}/api/auth/logout`, {
                 method: 'POST',
-                credentials: 'include'
+                credentials: 'include',
+                headers: csrfToken ? { 'X-CSRF-Token': csrfToken } : {}
             });
         } catch (error) {
             // Silent fail on logout
         } finally {
+            localStorage.removeItem('farmcon_demo_mode');
             setUser(null);
             setToken(null);
         }
@@ -121,7 +133,7 @@ export const AuthProvider = ({ children }) => {
 
     const loginDemo = () => {
         const demoUser = {
-            id: 'demo-123',
+            id: DEMO_USER_ID,
             name: 'Demo Farmer',
             phone: '9999999999',
             role: 'farmer'
@@ -133,11 +145,11 @@ export const AuthProvider = ({ children }) => {
     };
 
     const isDeveloper = () => user?.role === 'developer';
-    const isFarmer = () => user?.role === 'farmer' || user?.id === 'demo-123';
+    const isFarmer = () => user?.role === 'farmer' || user?.id === DEMO_USER_ID;
 
     return (
-        <AuthContext.Provider value={{ 
-            user, token, loading, login, register, loginDeveloper, loginDemo, logout, isDeveloper, isFarmer 
+        <AuthContext.Provider value={{
+            user, token, loading, login, register, loginDeveloper, loginDemo, logout, isDeveloper, isFarmer, getCsrfToken
         }}>
             {!loading && children}
         </AuthContext.Provider>
